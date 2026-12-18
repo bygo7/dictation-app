@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_NAME="DictationApp"
+DIST_DIR="${ROOT_DIR}/dist"
+APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
+CONTENTS_DIR="${APP_BUNDLE}/Contents"
+MACOS_DIR="${CONTENTS_DIR}/MacOS"
+
+UNIVERSAL=false
+if [[ "${1:-}" == "--universal" ]]; then
+  UNIVERSAL=true
+fi
+
+cd "${ROOT_DIR}"
+
+if [[ "${UNIVERSAL}" == "true" ]]; then
+  echo "Building universal release binary (arm64 + x86_64)..."
+  swift build -c release --arch arm64 --arch x86_64
+  BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+else
+  echo "Building release binary for current architecture ($(uname -m))..."
+  swift build -c release
+  BIN_DIR="$(swift build -c release --show-bin-path)"
+fi
+
+BINARY_PATH="${BIN_DIR}/${APP_NAME}"
+if [[ ! -f "${BINARY_PATH}" ]]; then
+  echo "Error: compiled binary not found at ${BINARY_PATH}" >&2
+  exit 1
+fi
+
+echo "Bundling ${APP_BUNDLE}..."
+rm -rf "${APP_BUNDLE}"
+mkdir -p "${MACOS_DIR}"
+cp "${BINARY_PATH}" "${MACOS_DIR}/${APP_NAME}"
+chmod +x "${MACOS_DIR}/${APP_NAME}"
+
+cat > "${CONTENTS_DIR}/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>Dictation App</string>
+    <key>CFBundleExecutable</key>
+    <string>DictationApp</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.dictationapp.menubar</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>DictationApp</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Dictation App needs microphone access to record your voice while holding the dictation hotkey.</string>
+</dict>
+</plist>
+PLIST
+
+if command -v codesign >/dev/null 2>&1; then
+  echo "Applying ad-hoc code signature..."
+  codesign --force --deep --sign - "${APP_BUNDLE}"
+fi
+
+echo "Built: ${APP_BUNDLE}"
+echo "Launch with: open \"${APP_BUNDLE}\""

@@ -1,0 +1,268 @@
+import Combine
+import Foundation
+
+public enum DictationState: Equatable, Sendable {
+    case idle
+    case recording
+    case processing(stage: String)
+    case error(message: String)
+}
+
+@MainActor
+public final class DictationCoordinator: ObservableObject {
+    @Published public private(set) var state: DictationState = .idle
+    @Published public private(set) var audioLevel: Float = 0.0
+    @Published public private(set) var permissions: PermissionSnapshot
+    @Published public private(set) var isHotkeyListenerActive: Bool = false
+    @Published public private(set) var lastTranscript: String = ""
+    @Published public private(set) var lastError: String?
+    @Published public var config: AppConfig
+
+    public let configStore: ConfigStore
+
+    private let audioRecorder: AudioRecorder
+    private let hotkeyListener: HotkeyListener
+    private let groqClient: GroqClient
+    private let clipboardPaster: ClipboardPaster
+    private var errorDismissTask: Task<Void, Never>?
+    private var activePipelineTask: Task<Void, Never>?
+
+    public init(
+        configStore: ConfigStore = ConfigStore(),
+        groqClient: GroqClient = GroqClient(),
+        audioRecorder: AudioRecorder = AudioRecorder(),
+        clipboardPaster: ClipboardPaster? = nil
+    ) {
+        self.configStore = configStore
+        self.groqClient = groqClient
+        self.audioRecorder = audioRecorder
+        self.clipboardPaster = clipboardPaster ?? ClipboardPaster()
+
+        let loadedConfig = configStore.load()
+        self.config = loadedConfig
+        self.permissions = PermissionsManager.currentStatus()
+        self.hotkeyListener = HotkeyListener(hotkey: loadedConfig.hotkey)
+
+        self.audioRecorder.onAudioLevel = { [weak self] level in
+            Task { @MainActor [weak self] in
+                guard let self, self.state == .recording else { return }
+                self.audioLevel = (self.audioLevel * 0.55) + (level * 0.45)
+            }
+        }
+
+        self.hotkeyListener.onKeyDown = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.handleHotkeyDown()
+            }
+        }
+
+        self.hotkeyListener.onKeyUp = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.handleHotkeyUp()
+            }
+        }
+    }
+
+    public func start() {
+        refreshPermissionsAndListener()
+    }
+
+    public func stop() {
+        errorDismissTask?.cancel()
+        activePipelineTask?.cancel()
+        audioRecorder.cancel()
+        hotkeyListener.stop()
+        isHotkeyListenerActive = false
+    }
+
+    public func refreshPermissionsAndListener() {
+        permissions = PermissionsManager.currentStatus()
+        if !hotkeyListener.isRunning {
+            isHotkeyListenerActive = hotkeyListener.start()
+        } else {
+            isHotkeyListenerActive = true
+        }
+    }
+
+    public func saveConfig(_ updated: AppConfig) -> String? {
+        do {
+            try configStore.save(updated)
+            config = updated
+            hotkeyListener.updateHotkey(updated.hotkey)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    public func toggleLLMCleanup() {
+        var updated = config
+        updated.enableLLMCleanup.toggle()
+        if let err = saveConfig(updated) {
+            presentError(err)
+        }
+    }
+
+    public func copyLastTranscript() {
+        guard !lastTranscript.isEmpty else { return }
+        clipboardPaster.copyToClipboard(lastTranscript)
+    }
+
+    public func requestMicrophonePermission() {
+        Task {
+            _ = await PermissionsManager.requestMicrophone()
+            refreshPermissionsAndListener()
+        }
+    }
+
+    public func requestAccessibilityPermission() {
+        PermissionsManager.requestAccessibilityPrompt()
+        refreshPermissionsAndListener()
+    }
+
+    public func requestInputMonitoringPermission() {
+        PermissionsManager.requestInputMonitoring()
+        refreshPermissionsAndListener()
+    }
+
+    public var effectiveAPIKey: String? {
+        config.resolvedAPIKey()
+    }
+
+    public var isUsingEnvironmentAPIKey: Bool {
+        config.isUsingEnvironmentAPIKey()
+    }
+
+    private func handleHotkeyDown() {
+        guard state == .idle || isErrorState else {
+            return
+        }
+
+        errorDismissTask?.cancel()
+
+        guard effectiveAPIKey != nil else {
+            presentError(GroqError.missingAPIKey.localizedDescription)
+            return
+        }
+
+        permissions = PermissionsManager.currentStatus()
+        if !permissions.isMicrophoneGranted {
+            if permissions.microphone == .notDetermined {
+                requestMicrophonePermission()
+                presentError("Grant Microphone permission to start dictating.")
+            } else {
+                presentError("Microphone permission denied. Enable it in Settings → Permissions.")
+            }
+            return
+        }
+
+        do {
+            audioLevel = 0
+            try audioRecorder.start()
+            state = .recording
+            lastError = nil
+        } catch {
+            presentError(error.localizedDescription)
+        }
+    }
+
+    private func handleHotkeyUp() {
+        guard state == .recording else {
+            return
+        }
+
+        let minimumDuration = max(0.05, config.minimumRecordingDuration)
+        let result = audioRecorder.stop(minimumDuration: minimumDuration)
+        audioLevel = 0
+
+        switch result {
+        case .tooShort:
+            state = .idle
+            return
+        case .audio(let wavData, _):
+            processAudio(wavData: wavData)
+        }
+    }
+
+    private func processAudio(wavData: Data) {
+        guard let apiKey = effectiveAPIKey else {
+            presentError(GroqError.missingAPIKey.localizedDescription)
+            return
+        }
+
+        let currentConfig = config
+        state = .processing(stage: "Transcribing…")
+
+        activePipelineTask?.cancel()
+        activePipelineTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let whisperPrompt = PromptBuilder.buildWhisperPrompt(vocabulary: currentConfig.customVocabulary)
+                let rawText = try await groqClient.transcribe(
+                    wavData: wavData,
+                    apiKey: apiKey,
+                    model: currentConfig.whisperModel,
+                    language: currentConfig.language.isEmpty ? nil : currentConfig.language,
+                    prompt: whisperPrompt
+                )
+
+                guard !Task.isCancelled else { return }
+
+                let trimmedRaw = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmedRaw.isEmpty else {
+                    self.state = .idle
+                    return
+                }
+
+                let finalText: String
+                if currentConfig.enableLLMCleanup {
+                    self.state = .processing(stage: "Cleaning up…")
+                    let systemPrompt = PromptBuilder.buildCleanupSystemPrompt(
+                        customPrompt: currentConfig.customPrompt,
+                        vocabulary: currentConfig.customVocabulary
+                    )
+                    finalText = try await groqClient.cleanup(
+                        transcript: trimmedRaw,
+                        apiKey: apiKey,
+                        model: currentConfig.cleanupModel,
+                        systemPrompt: systemPrompt
+                    )
+                } else {
+                    finalText = trimmedRaw
+                }
+
+                guard !Task.isCancelled else { return }
+
+                self.lastTranscript = finalText
+                try await clipboardPaster.paste(
+                    text: finalText,
+                    restoreDelayMs: currentConfig.pasteRestoreDelayMs
+                )
+                self.state = .idle
+            } catch {
+                if !Task.isCancelled {
+                    self.presentError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private var isErrorState: Bool {
+        if case .error = state { return true }
+        return false
+    }
+
+    private func presentError(_ message: String) {
+        lastError = message
+        state = .error(message: message)
+
+        errorDismissTask?.cancel()
+        errorDismissTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard let self, !Task.isCancelled else { return }
+            if case .error = self.state {
+                self.state = .idle
+            }
+        }
+    }
+}
