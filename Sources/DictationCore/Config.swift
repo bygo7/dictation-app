@@ -81,7 +81,7 @@ public enum HotkeyOption: String, Codable, CaseIterable, Identifiable, Sendable 
 
 public struct AppConfig: Codable, Equatable, Sendable {
     public static let defaultWhisperModel = "whisper-large-v3-turbo"
-    public static let defaultCleanupModel = "llama-3.1-8b-instant"
+    public static let defaultCleanupModel = "qwen/qwen3.8-27b"
     public static let defaultMinimumDuration: Double = 0.25
     public static let defaultPasteRestoreDelayMs: Int = 150
 
