@@ -2,13 +2,13 @@
 
 Lightweight, native macOS menu-bar AI dictation app built with SwiftPM (zero third-party dependencies). Designed for low memory overhead on both **Intel (x86_64) iMac** and **Apple Silicon (arm64) M1 MacBook Air 8GB** running macOS 14+.
 
-Hold a modifier key (default: **Right Option ⌥** or **Fn/Globe**), speak naturally, release — your speech is transcribed via Groq Whisper (`whisper-large-v3-turbo`), optionally cleaned up with Llama (`llama-3.1-8b-instant`), and safely pasted into your active app while preserving your clipboard.
+Hold a modifier key (default: **Caps Lock ⇪**, with **Right Option ⌥**, **Fn/Globe**, etc. selectable in Settings), speak naturally, release — your speech is transcribed via Groq Whisper (`whisper-large-v3-turbo`), optionally cleaned up with Llama (`llama-3.1-8b-instant`), and safely pasted into your active app while preserving your clipboard.
 
 ## Features
 
 - **Menu Bar Native (`LSUIElement`)**: No Dock icon; live SF Symbol states for Idle, Recording, Processing, and Error.
 - **Non-Activating Floating Pill**: Compact `NSPanel` overlay with live audio level bars that never steals focus from your active app.
-- **Global Hold-to-Talk Hotkey (`CGEventTap`)**: Configurable modifier key (Right Option, Fn/Globe, Left Option, Right Command, Right Control). Accidental taps shorter than `0.25s` are ignored.
+- **Global Hold-to-Talk Hotkey (`CGEventTap`)**: Configurable modifier key (Caps Lock default, Right Option, Fn/Globe, Left Option, Right Command, Right Control). Caps Lock events are suppressed and its lock state is automatically cleared on release so typing stays lowercase. Accidental taps shorter than `0.25s` are ignored.
 - **16kHz Mono PCM Audio Capture (`AVAudioEngine`)**: Converts hardware input on the fly to 16kHz mono 16-bit PCM WAV in memory.
 - **Groq Cloud-First Pipeline**:
   1. `POST /openai/v1/audio/transcriptions` (`whisper-large-v3-turbo`) with optional language & custom vocabulary hints.
@@ -59,6 +59,8 @@ On first launch, Dictation App opens **Settings → Permissions** if any macOS p
 1. **Microphone**: Required to record audio via `AVAudioEngine`.
 2. **Input Monitoring**: Required for `CGEventTap` to detect the global hold-to-talk modifier key from any app.
 3. **Accessibility**: Required to simulate `Cmd+V` into the active app.
+
+> **Caps Lock Note:** Hold-to-talk with Caps Lock works best when macOS **System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys** keeps Caps Lock set to its default (**Caps Lock**). If you remap Caps Lock to another key (e.g. Escape or Control), select Right Option or Fn/Globe in **Settings → General**.
 
 > **Tip:** If you rebuild `dist/DictationApp.app` with an ad-hoc signature, macOS may require toggling Accessibility / Input Monitoring off and back on (or removing and re-adding `DictationApp.app` in System Settings), then clicking **Refresh Status** or relaunching the app.
 

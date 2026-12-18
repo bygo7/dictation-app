@@ -79,6 +79,9 @@ public final class DictationCoordinator: ObservableObject {
         permissions = PermissionsManager.currentStatus()
         if !hotkeyListener.isRunning {
             isHotkeyListenerActive = hotkeyListener.start()
+        } else if permissions.accessibility && !hotkeyListener.isActiveEventTap {
+            hotkeyListener.stop()
+            isHotkeyListenerActive = hotkeyListener.start()
         } else {
             isHotkeyListenerActive = true
         }

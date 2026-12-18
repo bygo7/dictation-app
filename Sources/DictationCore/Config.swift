@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 
 public enum HotkeyOption: String, Codable, CaseIterable, Identifiable, Sendable {
+    case capsLock
     case rightOption
     case fnGlobe
     case leftOption
@@ -13,6 +14,8 @@ public enum HotkeyOption: String, Codable, CaseIterable, Identifiable, Sendable 
 
     public var displayName: String {
         switch self {
+        case .capsLock:
+            return "Caps Lock (⇪)"
         case .rightOption:
             return "Right Option (⌥)"
         case .fnGlobe:
@@ -28,6 +31,8 @@ public enum HotkeyOption: String, Codable, CaseIterable, Identifiable, Sendable 
 
     public var shortName: String {
         switch self {
+        case .capsLock:
+            return "Caps Lock ⇪"
         case .rightOption:
             return "Right ⌥"
         case .fnGlobe:
@@ -43,6 +48,8 @@ public enum HotkeyOption: String, Codable, CaseIterable, Identifiable, Sendable 
 
     public var keyCode: CGKeyCode {
         switch self {
+        case .capsLock:
+            return CGKeyCode(kVK_CapsLock)
         case .rightOption:
             return CGKeyCode(kVK_RightOption)
         case .fnGlobe:
@@ -58,6 +65,8 @@ public enum HotkeyOption: String, Codable, CaseIterable, Identifiable, Sendable 
 
     public var modifierFlag: CGEventFlags {
         switch self {
+        case .capsLock:
+            return .maskAlphaShift
         case .rightOption, .leftOption:
             return .maskAlternate
         case .fnGlobe:
@@ -96,7 +105,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         language: String = "",
         customPrompt: String = "",
         customVocabulary: [String] = [],
-        hotkey: HotkeyOption = .rightOption,
+        hotkey: HotkeyOption = .capsLock,
         useICloudSync: Bool = false,
         minimumRecordingDuration: Double = AppConfig.defaultMinimumDuration,
         pasteRestoreDelayMs: Int = AppConfig.defaultPasteRestoreDelayMs
@@ -137,7 +146,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         language = try container.decodeIfPresent(String.self, forKey: .language) ?? ""
         customPrompt = try container.decodeIfPresent(String.self, forKey: .customPrompt) ?? ""
         customVocabulary = try container.decodeIfPresent([String].self, forKey: .customVocabulary) ?? []
-        hotkey = try container.decodeIfPresent(HotkeyOption.self, forKey: .hotkey) ?? .rightOption
+        hotkey = try container.decodeIfPresent(HotkeyOption.self, forKey: .hotkey) ?? .capsLock
         useICloudSync = try container.decodeIfPresent(Bool.self, forKey: .useICloudSync) ?? false
         minimumRecordingDuration = try container.decodeIfPresent(Double.self, forKey: .minimumRecordingDuration) ?? Self.defaultMinimumDuration
         pasteRestoreDelayMs = try container.decodeIfPresent(Int.self, forKey: .pasteRestoreDelayMs) ?? Self.defaultPasteRestoreDelayMs

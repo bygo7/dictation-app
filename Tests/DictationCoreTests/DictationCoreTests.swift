@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 @testable import DictationCore
 
@@ -88,6 +89,66 @@ struct DictationCoreTests {
         #expect(customWithVocab.contains("SwiftPM, Groq, CGEventTap, AVAudioEngine"))
         #expect(PromptBuilder.buildWhisperPrompt(vocabulary: parsed) == "SwiftPM, Groq, CGEventTap, AVAudioEngine")
     }
+
+    @Test("AppConfig defaults hotkey to Caps Lock while keeping other options selectable")
+    func capsLockDefaultAndOptions() throws {
+        let defaultConfig = AppConfig()
+        #expect(defaultConfig.hotkey == .capsLock)
+        #expect(HotkeyOption.capsLock.keyCode == 57)
+        #expect(HotkeyOption.capsLock.modifierFlag == .maskAlphaShift)
+        #expect(HotkeyOption.allCases.contains(.rightOption))
+        #expect(HotkeyOption.allCases.contains(.fnGlobe))
+
+        let decodedEmpty = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
+        #expect(decodedEmpty.hotkey == .capsLock)
+    }
+
+    @Test("HotkeyListener handles Caps Lock press/release, suppression, and lock-state reset")
+    func capsLockHotkeyListenerHandling() {
+        let counter = TestCounter()
+        let listener = HotkeyListener(hotkey: .capsLock) {
+            counter.incrementReset()
+        }
+        listener.onKeyDown = { counter.incrementDown() }
+        listener.onKeyUp = { counter.incrementUp() }
+
+        // CGEventTap press & release (keyCode 57 / .maskAlphaShift)
+        let suppressedDown = listener.processFlagsChanged(keyCode: 57, flags: .maskAlphaShift, timestamp: 1.0)
+        #expect(suppressedDown)
+        #expect(counter.down == 1)
+        #expect(counter.up == 0)
+
+        let suppressedUp = listener.processFlagsChanged(keyCode: 57, flags: [], timestamp: 1.5)
+        #expect(suppressedUp)
+        #expect(counter.down == 1)
+        #expect(counter.up == 1)
+        #expect(counter.reset == 1)
+
+        // Physical HID hold-to-talk with latched flagsChanged cleared mid-hold
+        listener.processHIDCapsLock(isPressed: true, timestamp: 10.0)
+        #expect(counter.down == 2)
+
+        let suppressedLatch = listener.processFlagsChanged(keyCode: 57, flags: .maskAlphaShift, timestamp: 10.1)
+        #expect(suppressedLatch)
+        #expect(counter.down == 2)
+        #expect(counter.up == 1)
+        #expect(counter.reset == 2)
+
+        let suppressedClear = listener.processFlagsChanged(keyCode: 57, flags: [], timestamp: 10.11)
+        #expect(suppressedClear)
+        #expect(counter.up == 1)
+
+        listener.processHIDCapsLock(isPressed: false, timestamp: 11.0)
+        #expect(counter.up == 2)
+        #expect(counter.reset == 3)
+
+        // Switching to Right Option leaves Caps Lock unsuppressed
+        listener.updateHotkey(.rightOption)
+        let capsSuppressedForRightOption = listener.processFlagsChanged(keyCode: 57, flags: .maskAlphaShift, timestamp: 20.0)
+        #expect(!capsSuppressedForRightOption)
+        #expect(counter.down == 2)
+        #expect(counter.reset == 3)
+    }
 }
 
 #elseif canImport(XCTest)
@@ -129,8 +190,53 @@ final class DictationCoreXCTests: XCTestCase {
         XCTAssertTrue(prompt.contains("SwiftPM, Groq, CGEventTap"))
         XCTAssertEqual(PromptBuilder.buildWhisperPrompt(vocabulary: parsed), "SwiftPM, Groq, CGEventTap")
     }
+
+    func testCapsLockDefaultAndHotkeyListenerHandling() throws {
+        XCTAssertEqual(AppConfig().hotkey, .capsLock)
+        XCTAssertEqual(HotkeyOption.capsLock.keyCode, 57)
+        XCTAssertEqual(HotkeyOption.capsLock.modifierFlag, .maskAlphaShift)
+
+        let decodedEmpty = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
+        XCTAssertEqual(decodedEmpty.hotkey, .capsLock)
+
+        let counter = TestCounter()
+        let listener = HotkeyListener(hotkey: .capsLock) {
+            counter.incrementReset()
+        }
+        listener.onKeyDown = { counter.incrementDown() }
+        listener.onKeyUp = { counter.incrementUp() }
+
+        XCTAssertTrue(listener.processFlagsChanged(keyCode: 57, flags: .maskAlphaShift, timestamp: 1.0))
+        XCTAssertEqual(counter.down, 1)
+        XCTAssertTrue(listener.processFlagsChanged(keyCode: 57, flags: [], timestamp: 1.5))
+        XCTAssertEqual(counter.up, 1)
+        XCTAssertEqual(counter.reset, 1)
+
+        listener.processHIDCapsLock(isPressed: true, timestamp: 10.0)
+        XCTAssertEqual(counter.down, 2)
+        XCTAssertTrue(listener.processFlagsChanged(keyCode: 57, flags: .maskAlphaShift, timestamp: 10.1))
+        XCTAssertEqual(counter.reset, 2)
+        listener.processHIDCapsLock(isPressed: false, timestamp: 11.0)
+        XCTAssertEqual(counter.up, 2)
+        XCTAssertEqual(counter.reset, 3)
+    }
 }
 #endif
+
+private final class TestCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _down = 0
+    private var _up = 0
+    private var _reset = 0
+
+    var down: Int { lock.withLock { _down } }
+    var up: Int { lock.withLock { _up } }
+    var reset: Int { lock.withLock { _reset } }
+
+    func incrementDown() { lock.withLock { _down += 1 } }
+    func incrementUp() { lock.withLock { _up += 1 } }
+    func incrementReset() { lock.withLock { _reset += 1 } }
+}
 
 private func readUInt16LE(_ data: Data, at offset: Int) -> UInt16 {
     let lo = UInt16(data[offset])

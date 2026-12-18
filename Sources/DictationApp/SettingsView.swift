@@ -116,6 +116,12 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.menu)
 
+                if draft.hotkey == .capsLock {
+                    Text("Caps Lock lock state is cleared automatically after release. Works best when System Settings → Keyboard → Modifier Keys keeps Caps Lock set to Caps Lock (default).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 HStack {
                     Label(
                         coordinator.isHotkeyListenerActive ? "Global listener active" : "Listener waiting for permissions",
