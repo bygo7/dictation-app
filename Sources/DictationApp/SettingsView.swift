@@ -145,6 +145,8 @@ struct SettingsView: View {
 
                 Toggle("Enable LLM Cleanup", isOn: $draft.enableLLMCleanup)
 
+                Toggle("Append trailing space after pasted text", isOn: $draft.appendTrailingSpace)
+
                 if draft.enableLLMCleanup {
                     TextField("Cleanup Model", text: $draft.cleanupModel)
                         .textFieldStyle(.roundedBorder)

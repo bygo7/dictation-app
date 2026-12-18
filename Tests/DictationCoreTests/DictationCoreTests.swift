@@ -2,6 +2,40 @@ import CoreGraphics
 import Foundation
 @testable import DictationCore
 
+
+final class StubURLProtocol: URLProtocol {
+    nonisolated(unsafe) static var handler: ((URLRequest) -> (Int, String))?
+    nonisolated(unsafe) static var requests: [URLRequest] = []
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        var req = request
+        if req.httpBody == nil, let stream = req.httpBodyStream {
+            stream.open(); defer { stream.close() }
+            var d = Data(); var buf = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable { let n = stream.read(&buf, maxLength: 4096); if n <= 0 { break }; d.append(buf, count: n) }
+            req.httpBody = d
+        }
+        Self.requests.append(req)
+        let (code, body) = Self.handler!(req)
+        let resp = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+
+    static func makeClient(_ h: @escaping (URLRequest) -> (Int, String)) -> GroqClient {
+        handler = h; requests = []
+        let c = URLSessionConfiguration.ephemeral
+        c.protocolClasses = [StubURLProtocol.self]
+        return GroqClient(session: URLSession(configuration: c))
+    }
+    static func body(_ r: URLRequest) -> String { String(data: r.httpBody ?? Data(), encoding: .utf8) ?? "" }
+}
+
+func chatJSON(_ text: String) -> String { "{\"choices\":[{\"message\":{\"content\":\"\(text)\"}}]}" }
+
 #if canImport(Testing)
 import Testing
 
@@ -149,6 +183,56 @@ struct DictationCoreTests {
         #expect(counter.down == 2)
         #expect(counter.reset == 3)
     }
+
+    @Test("Fallback chain and trailing space")
+    func fallbackChainAndTrailingSpace() async throws {
+        // STT 429 -> whisper-large-v3
+        var client = StubURLProtocol.makeClient { r in
+            StubURLProtocol.body(r).contains("whisper-large-v3-turbo") ? (429, "{}") : (200, "{\"text\":\" hi \"}")
+        }
+        #expect(try await client.transcribe(wavData: Data([1]), apiKey: "k") == "hi")
+        #expect(StubURLProtocol.requests.count == 2)
+
+        // STT 429 on whisper-large-v3 itself does not retry
+        client = StubURLProtocol.makeClient { _ in (429, "{}") }
+        do {
+            _ = try await client.transcribe(wavData: Data([1]), apiKey: "k", model: GroqClient.fallbackWhisperModel)
+            Issue.record("Expected 429 error")
+        } catch GroqError.httpError(let status, _) {
+            #expect(status == 429)
+        }
+        #expect(StubURLProtocol.requests.count == 1)
+
+        // Cleanup 429 on primary -> gpt-oss-20b with reasoning_effort low, max_tokens 512
+        client = StubURLProtocol.makeClient { r in
+            let b = StubURLProtocol.body(r)
+            return b.contains("qwen/") ? (429, "{}") : (200, chatJSON("Clean."))
+        }
+        #expect(await client.cleanupWithFallback(transcript: "raw", apiKey: "k", systemPrompt: "s") == "Clean.")
+        #expect(StubURLProtocol.requests.count == 2)
+        let first = StubURLProtocol.body(StubURLProtocol.requests[0])
+        let second = StubURLProtocol.body(StubURLProtocol.requests[1])
+        #expect(first.contains("\"reasoning_effort\":\"none\""))
+        #expect(second.contains("openai/gpt-oss-20b") && second.contains("\"reasoning_effort\":\"low\"") && second.contains("\"max_tokens\":512"))
+
+        // Cleanup 400/404 on primary -> gpt-oss-20b
+        client = StubURLProtocol.makeClient { r in
+            StubURLProtocol.body(r).contains("qwen/") ? (404, "{}") : (200, chatJSON("Fixed."))
+        }
+        #expect(await client.cleanupWithFallback(transcript: "raw", apiKey: "k", systemPrompt: "s") == "Fixed.")
+
+        // Both fail (empty / 429) -> raw transcript
+        client = StubURLProtocol.makeClient { r in
+            StubURLProtocol.body(r).contains("qwen/") ? (200, chatJSON("")) : (429, "{}")
+        }
+        #expect(await client.cleanupWithFallback(transcript: "raw text", apiKey: "k", systemPrompt: "s") == "raw text")
+
+        #expect(AppConfig().textForPaste("a") == "a ")
+        #expect(AppConfig().textForPaste("") == "")
+        #expect(AppConfig(appendTrailingSpace: false).textForPaste("a") == "a")
+        let decoded = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
+        #expect(decoded.appendTrailingSpace)
+    }
 }
 
 #elseif canImport(XCTest)
@@ -220,6 +304,34 @@ final class DictationCoreXCTests: XCTestCase {
         XCTAssertEqual(counter.up, 2)
         XCTAssertEqual(counter.reset, 3)
     }
+
+    func testFallbackChainAndTrailingSpace() async throws {
+        var client = StubURLProtocol.makeClient { r in
+            StubURLProtocol.body(r).contains("whisper-large-v3-turbo") ? (429, "{}") : (200, "{\"text\":\" hi \"}")
+        }
+        let text = try await client.transcribe(wavData: Data([1]), apiKey: "k")
+        XCTAssertEqual(text, "hi")
+        XCTAssertEqual(StubURLProtocol.requests.count, 2)
+
+        client = StubURLProtocol.makeClient { r in
+            StubURLProtocol.body(r).contains("qwen/") ? (429, "{}") : (200, chatJSON("Clean."))
+        }
+        let cleaned = await client.cleanupWithFallback(transcript: "raw", apiKey: "k", systemPrompt: "s")
+        XCTAssertEqual(cleaned, "Clean.")
+        XCTAssertEqual(StubURLProtocol.requests.count, 2)
+        let second = StubURLProtocol.body(StubURLProtocol.requests[1])
+        XCTAssertTrue(second.contains("\"reasoning_effort\":\"low\"") && second.contains("\"max_tokens\":512"))
+
+        client = StubURLProtocol.makeClient { r in
+            StubURLProtocol.body(r).contains("qwen/") ? (200, chatJSON("")) : (429, "{}")
+        }
+        let fallback = await client.cleanupWithFallback(transcript: "raw text", apiKey: "k", systemPrompt: "s")
+        XCTAssertEqual(fallback, "raw text")
+
+        XCTAssertEqual(AppConfig().textForPaste("a"), "a ")
+        XCTAssertEqual(AppConfig().textForPaste(""), "")
+        XCTAssertEqual(AppConfig(appendTrailingSpace: false).textForPaste("a"), "a")
+    }
 }
 #endif
 
@@ -251,3 +363,4 @@ private func readUInt32LE(_ data: Data, at offset: Int) -> UInt32 {
     let b3 = UInt32(data[offset + 3]) << 24
     return b0 | b1 | b2 | b3
 }
+

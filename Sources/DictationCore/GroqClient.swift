@@ -5,6 +5,7 @@ public enum GroqError: LocalizedError, Sendable {
     case invalidResponse
     case httpError(statusCode: Int, message: String)
     case emptyTranscription
+    case emptyCleanup
 
     public var errorDescription: String? {
         switch self {
@@ -22,6 +23,8 @@ public enum GroqError: LocalizedError, Sendable {
             return "Groq API error (\(statusCode)): \(message)"
         case .emptyTranscription:
             return "No speech detected in recording."
+        case .emptyCleanup:
+            return "Groq returned an empty cleanup response."
         }
     }
 }
@@ -29,6 +32,9 @@ public enum GroqError: LocalizedError, Sendable {
 public final class GroqClient: Sendable {
     public static let transcriptionsEndpoint = URL(string: "https://api.groq.com/openai/v1/audio/transcriptions")!
     public static let chatCompletionsEndpoint = URL(string: "https://api.groq.com/openai/v1/chat/completions")!
+
+    public static let fallbackWhisperModel = "whisper-large-v3"
+    public static let fallbackCleanupModel = "openai/gpt-oss-20b"
 
     private let session: URLSession
 
@@ -43,7 +49,22 @@ public final class GroqClient: Sendable {
         }
     }
 
+    /// Transcribes audio; on HTTP 429 retries once with `whisper-large-v3` (if different).
     public func transcribe(
+        wavData: Data,
+        apiKey: String,
+        model: String = AppConfig.defaultWhisperModel,
+        language: String? = nil,
+        prompt: String? = nil
+    ) async throws -> String {
+        do {
+            return try await transcribeOnce(wavData: wavData, apiKey: apiKey, model: model, language: language, prompt: prompt)
+        } catch GroqError.httpError(let status, _) where status == 429 && model != Self.fallbackWhisperModel {
+            return try await transcribeOnce(wavData: wavData, apiKey: apiKey, model: Self.fallbackWhisperModel, language: language, prompt: prompt)
+        }
+    }
+
+    func transcribeOnce(
         wavData: Data,
         apiKey: String,
         model: String = AppConfig.defaultWhisperModel,
@@ -76,6 +97,29 @@ public final class GroqClient: Sendable {
         return decoded.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Cleanup with fallback chain: configured model -> `openai/gpt-oss-20b` -> raw transcript. Never throws
+    /// for API failures (only returns the raw transcript).
+    public func cleanupWithFallback(
+        transcript: String,
+        apiKey: String,
+        model: String = AppConfig.defaultCleanupModel,
+        systemPrompt: String
+    ) async -> String {
+        let raw = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return "" }
+        let primary = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        var models: [String] = []
+        if !primary.isEmpty { models.append(primary) }
+        if primary != Self.fallbackCleanupModel { models.append(Self.fallbackCleanupModel) }
+        for candidate in models {
+            if let cleaned = try? await cleanup(transcript: raw, apiKey: apiKey, model: candidate, systemPrompt: systemPrompt),
+               !cleaned.isEmpty {
+                return cleaned
+            }
+        }
+        return raw
+    }
+
     public func cleanup(
         transcript: String,
         apiKey: String,
@@ -97,22 +141,28 @@ public final class GroqClient: Sendable {
         request.setValue("Bearer \(trimmedKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
+        let isGPTOSS = model.hasPrefix("openai/gpt-oss")
         let payload = ChatCompletionRequest(
             model: model,
             temperature: 0.0,
+            reasoningEffort: model.hasPrefix("qwen/") ? "none" : (isGPTOSS ? "low" : nil),
+            maxTokens: isGPTOSS ? 512 : nil,
             messages: [
                 .init(role: "system", content: systemPrompt),
                 .init(role: "user", content: trimmedTranscript)
             ]
         )
-        request.httpBody = try JSONEncoder().encode(payload)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        request.httpBody = try encoder.encode(payload)
 
         let (data, response) = try await session.data(for: request)
         try validateHTTPResponse(response, data: data)
 
         let decoded = try JSONDecoder().decode(ChatCompletionResponse.self, from: data)
-        let cleaned = decoded.choices.first?.message.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return cleaned.isEmpty ? trimmedTranscript : cleaned
+        let cleaned = decoded.choices.first?.message.content?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !cleaned.isEmpty else { throw GroqError.emptyCleanup }
+        return cleaned
     }
 
     static func buildMultipartBody(
@@ -175,13 +225,21 @@ private struct ChatCompletionRequest: Encodable {
 
     let model: String
     let temperature: Double
+    let reasoningEffort: String?
+    let maxTokens: Int?
     let messages: [Message]
+
+    enum CodingKeys: String, CodingKey {
+        case model, temperature, messages
+        case reasoningEffort = "reasoning_effort"
+        case maxTokens = "max_tokens"
+    }
 }
 
 private struct ChatCompletionResponse: Decodable {
     struct Choice: Decodable {
         struct Message: Decodable {
-            let content: String
+            let content: String?
         }
         let message: Message
     }

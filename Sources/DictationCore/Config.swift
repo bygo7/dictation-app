@@ -96,6 +96,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var useICloudSync: Bool
     public var minimumRecordingDuration: Double
     public var pasteRestoreDelayMs: Int
+    public var appendTrailingSpace: Bool
 
     public init(
         groqAPIKey: String = "",
@@ -108,7 +109,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
         hotkey: HotkeyOption = .capsLock,
         useICloudSync: Bool = false,
         minimumRecordingDuration: Double = AppConfig.defaultMinimumDuration,
-        pasteRestoreDelayMs: Int = AppConfig.defaultPasteRestoreDelayMs
+        pasteRestoreDelayMs: Int = AppConfig.defaultPasteRestoreDelayMs,
+        appendTrailingSpace: Bool = true
     ) {
         self.groqAPIKey = groqAPIKey
         self.whisperModel = whisperModel
@@ -121,6 +123,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.useICloudSync = useICloudSync
         self.minimumRecordingDuration = minimumRecordingDuration
         self.pasteRestoreDelayMs = pasteRestoreDelayMs
+        self.appendTrailingSpace = appendTrailingSpace
     }
 
     enum CodingKeys: String, CodingKey {
@@ -135,6 +138,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         case useICloudSync
         case minimumRecordingDuration
         case pasteRestoreDelayMs
+        case appendTrailingSpace
     }
 
     public init(from decoder: Decoder) throws {
@@ -150,6 +154,11 @@ public struct AppConfig: Codable, Equatable, Sendable {
         useICloudSync = try container.decodeIfPresent(Bool.self, forKey: .useICloudSync) ?? false
         minimumRecordingDuration = try container.decodeIfPresent(Double.self, forKey: .minimumRecordingDuration) ?? Self.defaultMinimumDuration
         pasteRestoreDelayMs = try container.decodeIfPresent(Int.self, forKey: .pasteRestoreDelayMs) ?? Self.defaultPasteRestoreDelayMs
+        appendTrailingSpace = try container.decodeIfPresent(Bool.self, forKey: .appendTrailingSpace) ?? true
+    }
+
+    public func textForPaste(_ text: String) -> String {
+        appendTrailingSpace && !text.isEmpty ? text + " " : text
     }
 
     public func resolvedAPIKey(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {

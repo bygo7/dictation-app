@@ -224,7 +224,7 @@ public final class DictationCoordinator: ObservableObject {
                         customPrompt: currentConfig.customPrompt,
                         vocabulary: currentConfig.customVocabulary
                     )
-                    finalText = try await groqClient.cleanup(
+                    finalText = await groqClient.cleanupWithFallback(
                         transcript: trimmedRaw,
                         apiKey: apiKey,
                         model: currentConfig.cleanupModel,
@@ -238,7 +238,7 @@ public final class DictationCoordinator: ObservableObject {
 
                 self.lastTranscript = finalText
                 try await clipboardPaster.paste(
-                    text: finalText,
+                    text: currentConfig.textForPaste(finalText),
                     restoreDelayMs: currentConfig.pasteRestoreDelayMs
                 )
                 self.state = .idle
