@@ -1,9 +1,10 @@
 import DictationCore
 import SwiftUI
 
-enum SettingsTab: Hashable {
+enum SettingsTab: Hashable, CaseIterable {
     case general
     case prompt
+    case hotkey
     case permissions
 }
 
@@ -16,6 +17,8 @@ struct SettingsView: View {
     @State private var showAPIKey = false
     @State private var saveMessage: String?
     @State private var saveIsError = false
+    @State private var customSelected = false
+    @Environment(\.colorScheme) private var colorScheme
 
     init(coordinator: DictationCoordinator, navigation: SettingsNavigationState) {
         self.coordinator = coordinator
@@ -26,54 +29,33 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            TabView(selection: $navigation.selectedTab) {
-                generalTab
-                    .tabItem { Label("General", systemImage: "gearshape") }
-                    .tag(SettingsTab.general)
-
-                promptTab
-                    .tabItem { Label("Prompt & Dictionary", systemImage: "text.quote") }
-                    .tag(SettingsTab.prompt)
-
-                permissionsTab
-                    .tabItem { Label("Permissions", systemImage: "lock.shield") }
-                    .tag(SettingsTab.permissions)
-            }
-            .padding(.top, 12)
-            .padding(.horizontal, 16)
-
-            Divider()
-
-            HStack(spacing: 12) {
-                if let saveMessage {
-                    Label(
-                        saveMessage,
-                        systemImage: saveIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(saveIsError ? .orange : .green)
-                    .lineLimit(1)
-                } else {
-                    Text(coordinator.configStore.activeConfigURL(for: draft).path)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+        HStack(spacing: 0) {
+            sidebar
+            Divider().opacity(0.5)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(title(for: navigation.selectedTab))
+                            .font(.system(size: 22, weight: .bold))
+                            .padding(.bottom, 2)
+                        switch navigation.selectedTab {
+                        case .general: generalTab
+                        case .prompt: promptTab
+                        case .hotkey: hotkeyTab
+                        case .permissions: permissionsTab
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 20)
+                    .padding(.bottom, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-
-                Spacer()
-
-                Button("Save") {
-                    saveSettings()
-                }
-                .keyboardShortcut("s", modifiers: [.command])
-                .buttonStyle(.borderedProminent)
+                Divider().opacity(0.5)
+                footer
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
         }
-        .frame(width: 540, height: 510)
+        .frame(width: 780, height: 600)
+        .background(colorScheme == .dark ? BrandPalette.obsidianSurface : Color(nsColor: .windowBackgroundColor))
         .onAppear {
             syncFromCoordinator()
             coordinator.refreshPermissionsAndListener()
@@ -84,204 +66,312 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: Chrome
+
+    private func title(for tab: SettingsTab) -> String {
+        switch tab {
+        case .general: return "General"
+        case .prompt: return "Modes & Dictionary"
+        case .hotkey: return "Hotkey & Hands-Free"
+        case .permissions: return "Permissions"
+        }
+    }
+
+    private func icon(for tab: SettingsTab) -> String {
+        switch tab {
+        case .general: return "gearshape.fill"
+        case .prompt: return "text.quote"
+        case .hotkey: return "keyboard.fill"
+        case .permissions: return "lock.shield.fill"
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                CapsFlowBrandMark(size: 34)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("CapsFlow").font(.system(size: 14, weight: .bold))
+                    Text("Settings").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 34)
+            .padding(.bottom, 16)
+
+            ForEach(SettingsTab.allCases, id: \.self) { tab in
+                SidebarRow(
+                    title: title(for: tab),
+                    systemImage: icon(for: tab),
+                    isSelected: navigation.selectedTab == tab
+                ) {
+                    withAnimation(.easeOut(duration: 0.15)) { navigation.selectedTab = tab }
+                }
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 10)
+        .frame(width: 200)
+        .background(colorScheme == .dark ? Color.white.opacity(0.025) : Color.black.opacity(0.03))
+    }
+
+    private var footer: some View {
+        HStack(spacing: 12) {
+            if let saveMessage {
+                Label(saveMessage, systemImage: saveIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(saveIsError ? BrandPalette.amber : BrandPalette.emerald)
+                    .lineLimit(1)
+            } else {
+                Text(coordinator.configStore.activeConfigURL(for: draft).path)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer()
+            Button("Save") { saveSettings() }
+                .keyboardShortcut("s", modifiers: [.command])
+                .buttonStyle(.borderedProminent)
+                .tint(BrandPalette.indigo)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+    }
+
+    // MARK: General
+
     private var generalTab: some View {
-        Form {
-            Section("Groq API") {
+        VStack(alignment: .leading, spacing: 16) {
+            SectionCard(title: "Groq API", subtitle: "Used for Whisper transcription and LLM cleanup.") {
                 HStack(spacing: 8) {
                     if showAPIKey {
-                        TextField("gsk_...", text: $draft.groqAPIKey)
-                            .textFieldStyle(.roundedBorder)
+                        TextField("gsk_...", text: $draft.groqAPIKey).textFieldStyle(.roundedBorder)
                     } else {
-                        SecureField("gsk_...", text: $draft.groqAPIKey)
-                            .textFieldStyle(.roundedBorder)
+                        SecureField("gsk_...", text: $draft.groqAPIKey).textFieldStyle(.roundedBorder)
                     }
-                    Button(showAPIKey ? "Hide" : "Show") {
-                        showAPIKey.toggle()
-                    }
-                    .controlSize(.small)
+                    Button(showAPIKey ? "Hide" : "Show") { showAPIKey.toggle() }
+                        .controlSize(.small)
                 }
-
                 if draft.isUsingEnvironmentAPIKey() {
-                    Label("Using GROQ_API_KEY from environment", systemImage: "checkmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.green)
+                    StatusPill(text: "Using GROQ_API_KEY from environment", systemImage: "checkmark.circle.fill", color: BrandPalette.emerald)
                 } else if draft.resolvedAPIKey() == nil {
-                    Label("Add a Groq API key or export GROQ_API_KEY", systemImage: "exclamationmark.circle")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    StatusPill(text: "Add a Groq API key or export GROQ_API_KEY", systemImage: "exclamationmark.circle", color: BrandPalette.amber)
                 }
             }
 
-            Section("Hotkey & Hands-Free") {
+            SectionCard(title: "Transcription & Cleanup") {
+                labeledField("Whisper model") {
+                    TextField("Whisper Model", text: $draft.whisperModel)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12, design: .monospaced))
+                }
+                labeledField("Language hint (optional, e.g. en, ko)") {
+                    TextField("Language", text: $draft.language).textFieldStyle(.roundedBorder)
+                }
+                Toggle("Enable LLM cleanup", isOn: $draft.enableLLMCleanup)
+                if draft.enableLLMCleanup {
+                    labeledField("Cleanup model") {
+                        TextField("Cleanup Model", text: $draft.cleanupModel)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 12, design: .monospaced))
+                    }
+                }
+                Toggle("Append trailing space after pasted text", isOn: $draft.appendTrailingSpace)
+            }
+
+            SectionCard(title: "Config & Sync") {
+                Toggle("Sync config via iCloud Drive", isOn: $draft.useICloudSync)
+                Text(
+                    coordinator.configStore.isICloudDriveAvailable
+                        ? "~/Library/Mobile Documents/com~apple~CloudDocs/CapsFlow/config.json"
+                        : "iCloud Drive not detected. Local config: ~/.config/capsflow/config.json"
+                )
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func labeledField<Field: View>(_ label: String, @ViewBuilder field: () -> Field) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.system(size: 11)).foregroundStyle(.secondary)
+            field()
+        }
+    }
+
+    // MARK: Modes & Dictionary
+
+    private var promptTab: some View {
+        let usingCustom = customSelected || !draft.customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(alignment: .leading, spacing: 16) {
+            SectionCard(title: "Mode", subtitle: "Choose how CapsFlow polishes what you say.") {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    ForEach(PromptPreset.allCases) { preset in
+                        ModeCard(
+                            title: preset.displayName,
+                            systemImage: preset.iconName,
+                            accent: preset.accentColor,
+                            badge: preset.compactBadge,
+                            before: preset.exampleBefore,
+                            after: preset.exampleAfter,
+                            isSelected: !usingCustom && draft.promptPreset == preset
+                        ) {
+                            customSelected = false
+                            draft.promptPreset = preset
+                            draft.customPrompt = ""
+                        }
+                    }
+                    ModeCard(
+                        title: "Custom",
+                        systemImage: "slider.horizontal.3",
+                        accent: BrandPalette.coral,
+                        badge: "Your prompt",
+                        before: "any speech",
+                        after: "shaped by your own system prompt",
+                        isSelected: usingCustom
+                    ) {
+                        customSelected = true
+                    }
+                }
+            }
+
+            if usingCustom {
+                SectionCard(
+                    title: "Custom Cleanup Prompt",
+                    subtitle: "Non-empty text overrides the preset. Clear it to return to a preset."
+                ) {
+                    TextEditor(text: $draft.customPrompt)
+                        .font(.system(size: 12, design: .monospaced))
+                        .scrollContentBackground(.hidden)
+                        .padding(6)
+                        .frame(height: 130)
+                        .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    HStack {
+                        Spacer()
+                        Button("Use Preset Default") {
+                            draft.customPrompt = ""
+                            customSelected = false
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            }
+
+            SectionCard(
+                title: "Custom Dictionary",
+                subtitle: "Comma or newline separated names, frameworks, acronyms. Sent to Whisper and cleanup."
+            ) {
+                TextEditor(text: $vocabularyText)
+                    .font(.system(size: 12, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .padding(6)
+                    .frame(height: 100)
+                    .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+        }
+    }
+
+    // MARK: Hotkey & Hands-Free
+
+    private var hotkeyTab: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                GestureCard(
+                    keycap: draft.hotkey.shortName,
+                    gesture: "Hold",
+                    title: "Push-to-Talk",
+                    detail: "Hold to record, release to paste.",
+                    accent: BrandPalette.indigo,
+                    taps: 1
+                )
+                GestureCard(
+                    keycap: draft.hotkey.shortName,
+                    gesture: "2× Tap",
+                    title: "Hands-Free Lock",
+                    detail: draft.enableDoubleTapHandsFree
+                        ? "Double-tap to lock. Tap again or Stop to paste. Esc cancels."
+                        : "Turned off. Enable below.",
+                    accent: BrandPalette.amber,
+                    taps: 2
+                )
+                .opacity(draft.enableDoubleTapHandsFree ? 1 : 0.5)
+            }
+
+            SectionCard(title: "Hotkey") {
                 Picker("Hotkey", selection: $draft.hotkey) {
                     ForEach(HotkeyOption.allCases) { option in
                         Text(option.displayName).tag(option)
                     }
                 }
                 .pickerStyle(.menu)
+                .labelsHidden()
 
                 Toggle("Double-tap hotkey for Hands-Free mode", isOn: $draft.enableDoubleTapHandsFree)
 
-                if draft.enableDoubleTapHandsFree {
-                    Text("Double-tap \(draft.hotkey.shortName) within 0.4s to lock recording hands-free. Tap again or click Stop to paste; press Esc to cancel.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
                 if draft.hotkey == .capsLock {
-                    Text("Caps Lock lock state is cleared automatically after release. Works best when System Settings → Keyboard → Modifier Keys keeps Caps Lock set to Caps Lock (default).")
-                        .font(.caption)
+                    Text("Caps Lock state is cleared after release. Works best when System Settings → Keyboard → Modifier Keys keeps Caps Lock set to Caps Lock.")
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
 
                 HStack {
-                    Label(
-                        coordinator.isHotkeyListenerActive ? "Global listener active" : "Listener waiting for permissions",
-                        systemImage: coordinator.isHotkeyListenerActive ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                    StatusPill(
+                        text: coordinator.isHotkeyListenerActive ? "Global listener active" : "Listener waiting for permissions",
+                        systemImage: coordinator.isHotkeyListenerActive ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
+                        color: coordinator.isHotkeyListenerActive ? BrandPalette.emerald : BrandPalette.amber
                     )
-                    .font(.caption)
-                    .foregroundStyle(coordinator.isHotkeyListenerActive ? .green : .orange)
                     Spacer()
                     Text("Taps < \(Int(draft.minimumRecordingDuration * 1000))ms ignored")
-                        .font(.caption)
+                        .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
             }
-
-            Section("Transcription & Cleanup") {
-                TextField("Whisper Model", text: $draft.whisperModel)
-                    .textFieldStyle(.roundedBorder)
-
-                TextField("Language Hint (optional, e.g. en, ko)", text: $draft.language)
-                    .textFieldStyle(.roundedBorder)
-
-                Toggle("Enable LLM Cleanup", isOn: $draft.enableLLMCleanup)
-
-                Toggle("Append trailing space after pasted text", isOn: $draft.appendTrailingSpace)
-
-                if draft.enableLLMCleanup {
-                    TextField("Cleanup Model", text: $draft.cleanupModel)
-                        .textFieldStyle(.roundedBorder)
-                }
-            }
-
-            Section("Config & Sync") {
-                Toggle("Sync config via iCloud Drive", isOn: $draft.useICloudSync)
-                Text(
-                    coordinator.configStore.isICloudDriveAvailable
-                        ? "iCloud path: ~/Library/Mobile Documents/com~apple~CloudDocs/CapsFlow/config.json"
-                        : "iCloud Drive not detected on this Mac. Local config: ~/.config/capsflow/config.json"
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
         }
-        .formStyle(.grouped)
     }
 
-    private var promptTab: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Picker("Prompt Mode Preset", selection: $draft.promptPreset) {
-                    ForEach(PromptPreset.allCases) { preset in
-                        Text(preset.displayName).tag(preset)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                Text(draft.promptPreset.shortDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Custom Cleanup System Prompt (Optional)")
-                        .font(.headline)
-                    Spacer()
-                    Button("Use Preset Default") {
-                        draft.customPrompt = ""
-                    }
-                    .controlSize(.small)
-                }
-
-                Text("Leave empty to use the selected preset (\(draft.promptPreset.displayName)). Non-empty text overrides the preset.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                TextEditor(text: $draft.customPrompt)
-                    .font(.system(.body, design: .monospaced))
-                    .frame(height: 125)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
-                    )
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Custom Dictionary / Vocabulary")
-                    .font(.headline)
-                Text("Comma or newline separated terms (names, frameworks, acronyms). Sent to both Whisper and LLM cleanup.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                TextEditor(text: $vocabularyText)
-                    .font(.system(.body, design: .monospaced))
-                    .frame(height: 95)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
-                    )
-            }
-
-            Spacer()
-        }
-        .padding(.vertical, 8)
-    }
+    // MARK: Permissions
 
     private var permissionsTab: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("macOS requires three permissions for global hold-to-talk dictation and auto-pasting.")
-                .font(.callout)
+                .font(.system(size: 12))
                 .foregroundStyle(.secondary)
 
-            PermissionRow(
+            PermissionCard(
                 title: "Microphone",
+                systemImage: "mic.fill",
                 detail: "Captures speech while holding your dictation hotkey.",
                 isGranted: coordinator.permissions.isMicrophoneGranted,
                 onRequest: { coordinator.requestMicrophonePermission() },
                 onOpenSettings: { PermissionsManager.openMicrophoneSettings() }
             )
-
-            PermissionRow(
+            PermissionCard(
                 title: "Input Monitoring",
-                detail: "Detects your global hold-to-talk modifier key from any app.",
+                systemImage: "keyboard",
+                detail: "Detects your global hotkey from any app.",
                 isGranted: coordinator.permissions.inputMonitoring,
                 onRequest: { coordinator.requestInputMonitoringPermission() },
                 onOpenSettings: { PermissionsManager.openInputMonitoringSettings() }
             )
-
-            PermissionRow(
+            PermissionCard(
                 title: "Accessibility",
+                systemImage: "accessibility",
                 detail: "Pastes cleaned text into your active app via Cmd+V.",
                 isGranted: coordinator.permissions.accessibility,
                 onRequest: { coordinator.requestAccessibilityPermission() },
                 onOpenSettings: { PermissionsManager.openAccessibilitySettings() }
             )
 
-            Spacer()
-
             HStack {
-                Text("After toggling Accessibility or Input Monitoring in System Settings, click Refresh (or relaunch the app).")
-                    .font(.caption)
+                Text("After toggling a permission in System Settings, click Refresh or relaunch the app.")
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Refresh Status") {
-                    coordinator.refreshPermissionsAndListener()
-                }
+                Button("Refresh Status") { coordinator.refreshPermissionsAndListener() }
+                    .controlSize(.small)
             }
         }
-        .padding(.vertical, 10)
     }
 
     private func syncFromCoordinator() {
@@ -314,42 +404,140 @@ struct SettingsView: View {
     }
 }
 
-private struct PermissionRow: View {
+// MARK: - Sidebar Row
+
+private struct SidebarRow: View {
     let title: String
-    let detail: String
-    let isGranted: Bool
-    let onRequest: () -> Void
-    let onOpenSettings: () -> Void
+    let systemImage: String
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: isGranted ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .font(.title3)
-                .foregroundStyle(isGranted ? .green : .orange)
-
-            VStack(alignment: .leading, spacing: 2) {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(isSelected ? BrandPalette.indigo : .secondary)
+                    .frame(width: 18)
                 Text(title)
-                    .font(.headline)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+                Spacer()
             }
-
-            Spacer()
-
-            if !isGranted {
-                Button("Request") {
-                    onRequest()
-                }
-                .controlSize(.small)
-            }
-
-            Button("Open Settings") {
-                onOpenSettings()
-            }
-            .controlSize(.small)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? BrandPalette.indigo.opacity(0.16) : (hovering ? Color.primary.opacity(0.06) : .clear))
+            )
+            .contentShape(Rectangle())
         }
-        .padding(10)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+// MARK: - Mode Card
+
+private struct ModeCard: View {
+    let title: String
+    let systemImage: String
+    let accent: Color
+    let badge: String
+    let before: String
+    let after: String
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(accent)
+                        .frame(width: 26, height: 26)
+                        .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    Text(title).font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Text(badge)
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(accent.opacity(0.14), in: Capsule())
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(before)
+                        .foregroundStyle(.secondary)
+                        .strikethrough(false)
+                    HStack(alignment: .top, spacing: 4) {
+                        Text("→").foregroundStyle(accent)
+                        Text(after).foregroundStyle(.primary)
+                    }
+                }
+                .font(.system(size: 10.5, design: .monospaced))
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+            .padding(12)
+            .cardSurface(cornerRadius: 12, highlight: isSelected ? accent.opacity(0.85) : (hovering ? accent.opacity(0.35) : nil))
+            .overlay(alignment: .topTrailing) {
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(accent)
+                        .background(Circle().fill(.background))
+                        .offset(x: 5, y: -5)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isSelected)
+    }
+}
+
+// MARK: - Gesture Card
+
+private struct GestureCard: View {
+    let keycap: String
+    let gesture: String
+    let title: String
+    let detail: String
+    let accent: Color
+    let taps: Int
+    @State private var pulse = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 6) {
+                ForEach(0..<taps, id: \.self) { _ in
+                    KeycapView(label: "⇪", accent: accent, pressed: pulse)
+                }
+            }
+            .frame(height: 56)
+
+            Text("\(gesture) \(keycap)")
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundStyle(accent)
+            VStack(spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity)
+        .cardSurface()
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
+        }
     }
 }

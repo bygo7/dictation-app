@@ -28,7 +28,10 @@ final class OnboardingWindowController {
 
         let window = NSWindow(contentViewController: hostingController)
         window.title = "CapsFlow — Setup Wizard"
-        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.center()
 
@@ -50,11 +53,11 @@ enum OnboardingStep: Int, CaseIterable {
     var title: String {
         switch self {
         case .apiKey:
-            return "Groq API Key"
+            return "Free Groq Key"
         case .permissions:
             return "Permissions"
         case .tryItNow:
-            return "Try It Now"
+            return "Live Test"
         }
     }
 
@@ -77,6 +80,7 @@ struct OnboardingView: View {
     @State private var showAPIKey = false
     @State private var keyTestStatus: KeyTestStatus = .idle
     @State private var playgroundText: String = ""
+    @Environment(\.colorScheme) private var colorScheme
     @State private var refreshTimer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
 
     private static let groqKeysURL = URL(string: "https://console.groq.com/keys")!
@@ -102,7 +106,8 @@ struct OnboardingView: View {
             Divider()
             footerView
         }
-        .frame(width: 560, height: 470)
+        .frame(width: 620, height: 590)
+        .background(colorScheme == .dark ? BrandPalette.obsidianSurface : Color(nsColor: .windowBackgroundColor))
         .onAppear {
             apiKeyInput = coordinator.config.groqAPIKey
             coordinator.refreshPermissionsAndListener()
@@ -118,52 +123,74 @@ struct OnboardingView: View {
     }
 
     private var headerView: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Image(systemName: "mic.circle.fill")
-                    .font(.system(size: 28))
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 2) {
+        VStack(spacing: 16) {
+            HStack(spacing: 14) {
+                CapsFlowBrandMark(size: 52)
+                VStack(alignment: .leading, spacing: 3) {
                     Text("Welcome to CapsFlow")
-                        .font(.headline)
-                    Text("Get native hold-to-talk & hands-free AI dictation running in 60 seconds.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 20, weight: .bold))
+                    Text("Hold Caps Lock. Words flow.")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(BrandPalette.flowGradient)
                 }
                 Spacer()
-                Text("Step \(currentStep.number) of \(OnboardingStep.allCases.count)")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 0) {
                 ForEach(OnboardingStep.allCases, id: \.self) { step in
-                    Button {
-                        if currentStep == .apiKey {
-                            persistAPIKeyIfChanged()
-                        }
-                        currentStep = step
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: stepSymbol(for: step))
-                                .foregroundStyle(stepColor(for: step))
-                            Text("\(step.number). \(step.title)")
-                                .font(.caption.weight(currentStep == step ? .semibold : .regular))
-                                .foregroundStyle(currentStep == step ? .primary : .secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(currentStep == step ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06))
-                        )
+                    stepPill(step)
+                    if step != OnboardingStep.allCases.last {
+                        Rectangle()
+                            .fill(isStepDone(step) ? BrandPalette.emerald.opacity(0.7) : Color.primary.opacity(0.12))
+                            .frame(height: 2)
+                            .frame(maxWidth: 28)
+                            .animation(.easeOut(duration: 0.25), value: isStepDone(step))
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 24)
+        .padding(.top, 38)
+        .padding(.bottom, 16)
+    }
+
+    private func stepPill(_ step: OnboardingStep) -> some View {
+        let selected = currentStep == step
+        let done = isStepDone(step)
+        return Button {
+            if currentStep == .apiKey {
+                persistAPIKeyIfChanged()
+            }
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { currentStep = step }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: stepSymbol(for: step))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(done ? BrandPalette.emerald : (selected ? BrandPalette.indigo : .secondary))
+                    .contentTransition(.symbolEffect(.replace))
+                Text("\(step.number). \(step.title)")
+                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? .primary : .secondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(
+                Capsule().fill(selected ? BrandPalette.indigo.opacity(0.18) : Color.primary.opacity(0.05))
+            )
+            .overlay(
+                Capsule().strokeBorder(selected ? BrandPalette.indigo.opacity(0.6) : Color.primary.opacity(0.08), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func isStepDone(_ step: OnboardingStep) -> Bool {
+        switch step {
+        case .apiKey: return keyTestStatus == .verified || coordinator.effectiveAPIKey != nil
+        case .permissions: return coordinator.permissions.allGranted
+        case .tryItNow: return !playgroundText.isEmpty
+        }
     }
 
     private var apiKeyStep: some View {
@@ -182,6 +209,7 @@ struct OnboardingView: View {
                     Label("Get Free Groq API Key", systemImage: "arrow.up.right.square")
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(BrandPalette.indigo)
 
                 Text("console.groq.com/keys")
                     .font(.caption)
@@ -232,8 +260,9 @@ struct OnboardingView: View {
 
                 keyStatusView
             }
-            .padding(12)
-            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface()
 
             Text("Saved locally to ~/.config/capsflow/config.json with 0600 permissions.")
                 .font(.caption)
@@ -273,24 +302,27 @@ struct OnboardingView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
-            OnboardingPermissionRow(
+            PermissionCard(
                 title: "Microphone",
+                systemImage: "mic.fill",
                 detail: "Records your voice while holding \(coordinator.config.hotkey.shortName).",
                 isGranted: coordinator.permissions.isMicrophoneGranted,
                 onRequest: { coordinator.requestMicrophonePermission() },
                 onOpenSettings: { PermissionsManager.openMicrophoneSettings() }
             )
 
-            OnboardingPermissionRow(
+            PermissionCard(
                 title: "Input Monitoring",
+                systemImage: "keyboard",
                 detail: "Detects your global hold-to-talk hotkey from any app.",
                 isGranted: coordinator.permissions.inputMonitoring,
                 onRequest: { coordinator.requestInputMonitoringPermission() },
                 onOpenSettings: { PermissionsManager.openInputMonitoringSettings() }
             )
 
-            OnboardingPermissionRow(
+            PermissionCard(
                 title: "Accessibility",
+                systemImage: "accessibility",
                 detail: "Pastes cleaned text into your active app via Cmd+V.",
                 isGranted: coordinator.permissions.accessibility,
                 onRequest: { coordinator.requestAccessibilityPermission() },
@@ -340,24 +372,33 @@ struct OnboardingView: View {
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $playgroundText)
-                    .font(.body)
-                    .padding(6)
-                    .frame(maxWidth: .infinity, minHeight: 140, maxHeight: 170)
+                    .font(.system(size: 14))
+                    .scrollContentBackground(.hidden)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, minHeight: 150, maxHeight: 190)
+                    .background(Color.black.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(
-                                coordinator.state.isRecording ? Color.red : Color.secondary.opacity(0.3),
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(
+                                coordinator.state.isRecording
+                                    ? AnyShapeStyle(BrandPalette.flowGradient)
+                                    : AnyShapeStyle(Color.primary.opacity(0.12)),
                                 lineWidth: coordinator.state.isRecording ? 2 : 1
                             )
                     )
+                    .shadow(color: coordinator.state.isRecording ? BrandPalette.indigo.opacity(0.45) : .clear, radius: 12)
+                    .animation(.easeInOut(duration: 0.25), value: coordinator.state.isRecording)
 
                 if playgroundText.isEmpty {
-                    Text("Click here, hold or double-tap \(coordinator.config.hotkey.shortName), speak, and paste…")
-                        .font(.body)
-                        .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 14)
-                        .allowsHitTesting(false)
+                    HStack(spacing: 8) {
+                        KeycapView(label: "⇪", accent: BrandPalette.indigo, width: 30, height: 26)
+                        Text("Click here, hold or double-tap \(coordinator.config.hotkey.shortName), and speak…")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 14)
+                    .allowsHitTesting(false)
                 }
             }
 
@@ -393,7 +434,7 @@ struct OnboardingView: View {
                 systemImage: handsFree ? "lock.fill" : "mic.fill"
             )
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.red)
+            .foregroundStyle(BrandPalette.coral)
         case .processing(let stage):
             Label(stage, systemImage: "ellipsis.circle")
                 .font(.caption.weight(.medium))
@@ -434,6 +475,7 @@ struct OnboardingView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(BrandPalette.indigo)
             } else {
                 Button("Finish") {
                     onFinish()
@@ -500,45 +542,5 @@ struct OnboardingView: View {
                 keyTestStatus = .failed(error.localizedDescription)
             }
         }
-    }
-}
-
-private struct OnboardingPermissionRow: View {
-    let title: String
-    let detail: String
-    let isGranted: Bool
-    let onRequest: () -> Void
-    let onOpenSettings: () -> Void
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: isGranted ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .font(.title3)
-                .foregroundStyle(isGranted ? .green : .orange)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.headline)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            if !isGranted {
-                Button("Request") {
-                    onRequest()
-                }
-                .controlSize(.small)
-            }
-
-            Button("Open Settings") {
-                onOpenSettings()
-            }
-            .controlSize(.small)
-        }
-        .padding(10)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
     }
 }

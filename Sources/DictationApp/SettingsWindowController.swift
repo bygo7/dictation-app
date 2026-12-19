@@ -33,7 +33,10 @@ final class SettingsWindowController {
 
         let window = NSWindow(contentViewController: hostingController)
         window.title = "CapsFlow Settings"
-        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.center()
 
