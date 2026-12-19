@@ -6,4 +6,6 @@ xcuserdata/
 DerivedData/
 .swiftpm/
 /dist/
+dist/
+handoff.md
 *.xcuserstate

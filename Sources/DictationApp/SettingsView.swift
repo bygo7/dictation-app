@@ -112,13 +112,21 @@ struct SettingsView: View {
                 }
             }
 
-            Section("Hold-to-Talk Hotkey") {
+            Section("Hotkey & Hands-Free") {
                 Picker("Hotkey", selection: $draft.hotkey) {
                     ForEach(HotkeyOption.allCases) { option in
                         Text(option.displayName).tag(option)
                     }
                 }
                 .pickerStyle(.menu)
+
+                Toggle("Double-tap hotkey for Hands-Free mode", isOn: $draft.enableDoubleTapHandsFree)
+
+                if draft.enableDoubleTapHandsFree {
+                    Text("Double-tap \(draft.hotkey.shortName) within 0.4s to lock recording hands-free. Tap again or click Stop to paste; press Esc to cancel.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
 
                 if draft.hotkey == .capsLock {
                     Text("Caps Lock lock state is cleared automatically after release. Works best when System Settings → Keyboard → Modifier Keys keeps Caps Lock set to Caps Lock (default).")
@@ -161,8 +169,8 @@ struct SettingsView: View {
                 Toggle("Sync config via iCloud Drive", isOn: $draft.useICloudSync)
                 Text(
                     coordinator.configStore.isICloudDriveAvailable
-                        ? "iCloud path: ~/Library/Mobile Documents/com~apple~CloudDocs/DictationApp/config.json"
-                        : "iCloud Drive not detected on this Mac. Local config: ~/.config/dictation-app/config.json"
+                        ? "iCloud path: ~/Library/Mobile Documents/com~apple~CloudDocs/CapsFlow/config.json"
+                        : "iCloud Drive not detected on this Mac. Local config: ~/.config/capsflow/config.json"
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)

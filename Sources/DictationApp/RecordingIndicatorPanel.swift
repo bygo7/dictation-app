@@ -37,8 +37,13 @@ final class FloatingIndicatorController {
     func update(for state: DictationState) {
         switch state {
         case .idle:
+            panel.ignoresMouseEvents = true
             panel.orderOut(nil)
-        case .recording, .processing, .error:
+        case .recording(let handsFree):
+            panel.ignoresMouseEvents = !handsFree
+            repositionAndShow()
+        case .processing, .error:
+            panel.ignoresMouseEvents = true
             repositionAndShow()
         }
     }
@@ -46,7 +51,7 @@ final class FloatingIndicatorController {
     private func repositionAndShow() {
         hostingView.layoutSubtreeIfNeeded()
         let fittingSize = hostingView.fittingSize
-        let width = max(140, min(360, ceil(fittingSize.width)))
+        let width = max(140, min(500, ceil(fittingSize.width)))
         let height = max(36, ceil(fittingSize.height))
 
         let targetScreen = screenContainingMouse() ?? NSScreen.main ?? NSScreen.screens.first
@@ -75,14 +80,51 @@ struct RecordingPillView: View {
             case .idle:
                 EmptyView()
 
-            case .recording:
-                Circle()
-                    .fill(Color.red)
-                    .frame(width: 9, height: 9)
+            case .recording(let handsFree):
+                if handsFree {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.red)
+                } else {
+                    Circle()
+                        .fill(Color.red)
+                        .frame(width: 9, height: 9)
+                }
                 AudioBarsView(level: coordinator.audioLevel)
-                Text("Listening")
+                Text(handsFree ? "Hands-Free · tap to finish" : "Listening")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.primary)
+
+                if handsFree {
+                    Button {
+                        coordinator.stopHandsFreeRecording()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 9))
+                            Text("Stop")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.red.opacity(0.9), in: Capsule())
+                        .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Stop and paste (or tap hotkey)")
+
+                    Button {
+                        coordinator.cancelRecording()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(5)
+                            .background(Color.primary.opacity(0.08), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Cancel without pasting (Esc)")
+                }
 
             case .processing(let stage):
                 ProgressView()

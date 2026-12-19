@@ -3,9 +3,19 @@ import Foundation
 
 public enum DictationState: Equatable, Sendable {
     case idle
-    case recording
+    case recording(handsFree: Bool)
     case processing(stage: String)
     case error(message: String)
+
+    public var isRecording: Bool {
+        if case .recording = self { return true }
+        return false
+    }
+
+    public var isHandsFreeRecording: Bool {
+        if case .recording(let handsFree) = self { return handsFree }
+        return false
+    }
 }
 
 @MainActor
@@ -41,24 +51,21 @@ public final class DictationCoordinator: ObservableObject {
         let loadedConfig = configStore.load()
         self.config = loadedConfig
         self.permissions = PermissionsManager.currentStatus()
-        self.hotkeyListener = HotkeyListener(hotkey: loadedConfig.hotkey)
+        self.hotkeyListener = HotkeyListener(
+            hotkey: loadedConfig.hotkey,
+            enableDoubleTapHandsFree: loadedConfig.enableDoubleTapHandsFree
+        )
 
         self.audioRecorder.onAudioLevel = { [weak self] level in
             Task { @MainActor [weak self] in
-                guard let self, self.state == .recording else { return }
+                guard let self, self.state.isRecording else { return }
                 self.audioLevel = (self.audioLevel * 0.55) + (level * 0.45)
             }
         }
 
-        self.hotkeyListener.onKeyDown = { [weak self] in
+        self.hotkeyListener.onGestureAction = { [weak self] action in
             Task { @MainActor [weak self] in
-                self?.handleHotkeyDown()
-            }
-        }
-
-        self.hotkeyListener.onKeyUp = { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.handleHotkeyUp()
+                self?.handleGestureAction(action)
             }
         }
     }
@@ -92,6 +99,7 @@ public final class DictationCoordinator: ObservableObject {
             try configStore.save(updated)
             config = updated
             hotkeyListener.updateHotkey(updated.hotkey)
+            hotkeyListener.updateDoubleTapHandsFree(updated.enableDoubleTapHandsFree)
             return nil
         } catch {
             return error.localizedDescription
@@ -148,20 +156,52 @@ public final class DictationCoordinator: ObservableObject {
         config.isUsingEnvironmentAPIKey()
     }
 
-    private func handleHotkeyDown() {
+    public func stopHandsFreeRecording() {
+        guard state.isRecording else { return }
+        hotkeyListener.resetGestureState()
+        finishRecording(isHandsFree: true)
+    }
+
+    public func cancelRecording() {
+        guard state.isRecording else { return }
+        hotkeyListener.resetGestureState()
+        audioRecorder.cancel()
+        audioLevel = 0
+        state = .idle
+    }
+
+    private func handleGestureAction(_ action: HotkeyGestureAction) {
+        switch action {
+        case .startHoldRecording:
+            startRecording(handsFree: false)
+        case .enterHandsFreeRecording:
+            startRecording(handsFree: true)
+        case .stopRecording:
+            finishRecording(isHandsFree: false)
+        case .stopHandsFreeRecording:
+            finishRecording(isHandsFree: true)
+        case .cancelRecording:
+            cancelRecording()
+        }
+    }
+
+    private func startRecording(handsFree: Bool) {
         guard state == .idle || isErrorState else {
+            hotkeyListener.resetGestureState()
             return
         }
 
         errorDismissTask?.cancel()
 
         guard effectiveAPIKey != nil else {
+            hotkeyListener.resetGestureState()
             presentError(GroqError.missingAPIKey.localizedDescription)
             return
         }
 
         permissions = PermissionsManager.currentStatus()
         if !permissions.isMicrophoneGranted {
+            hotkeyListener.resetGestureState()
             if permissions.microphone == .notDetermined {
                 requestMicrophonePermission()
                 presentError("Grant Microphone permission to start dictating.")
@@ -174,19 +214,20 @@ public final class DictationCoordinator: ObservableObject {
         do {
             audioLevel = 0
             try audioRecorder.start()
-            state = .recording
+            state = .recording(handsFree: handsFree)
             lastError = nil
         } catch {
+            hotkeyListener.resetGestureState()
             presentError(error.localizedDescription)
         }
     }
 
-    private func handleHotkeyUp() {
-        guard state == .recording else {
+    private func finishRecording(isHandsFree: Bool) {
+        guard state.isRecording else {
             return
         }
 
-        let minimumDuration = max(0.05, config.minimumRecordingDuration)
+        let minimumDuration = isHandsFree ? 0.05 : max(0.05, config.minimumRecordingDuration)
         let result = audioRecorder.stop(minimumDuration: minimumDuration)
         audioLevel = 0
 

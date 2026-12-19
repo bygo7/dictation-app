@@ -71,14 +71,14 @@ struct DictationCoreTests {
     @Test("ConfigStore persists config, syncs to iCloud path, and resolves GROQ_API_KEY fallback")
     func configStoreRoundTripAndEnvFallback() throws {
         let tempRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("dictation-app-tests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("capsflow-tests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
         let localURL = tempRoot.appendingPathComponent("local/config.json")
         let iCloudRoot = tempRoot.appendingPathComponent("iCloudDrive", isDirectory: true)
         try FileManager.default.createDirectory(at: iCloudRoot, withIntermediateDirectories: true)
 
-        let store = ConfigStore(localConfigURL: localURL, iCloudDriveRootURL: iCloudRoot)
+        let store = ConfigStore(localConfigURL: localURL, legacyLocalConfigURL: nil, iCloudDriveRootURL: iCloudRoot)
 
         var config = AppConfig(
             groqAPIKey: "",
@@ -293,6 +293,94 @@ struct DictationCoreTests {
             // expected
         }
     }
+
+    @Test("HotkeyGestureStateMachine distinguishes hold-to-talk, double-tap hands-free, and Escape cancel")
+    func hotkeyGestureStateMachine() throws {
+        var machine = HotkeyGestureStateMachine(enableDoubleTapHandsFree: true, holdThreshold: 0.25, doubleTapWindow: 0.40)
+
+        // 1. Hold-to-talk (>0.25s)
+        #expect(machine.handleKeyDown(at: 1.00) == .startHoldRecording)
+        #expect(machine.isRecordingActive)
+        #expect(!machine.isHandsFreeActive)
+        #expect(machine.handleKeyUp(at: 1.50) == .stopRecording)
+        #expect(!machine.isRecordingActive)
+
+        // 2. Single quick tap (<0.25s) followed by pause (>0.40s) stays hold-to-talk
+        #expect(machine.handleKeyDown(at: 2.00) == .startHoldRecording)
+        #expect(machine.handleKeyUp(at: 2.10) == .stopRecording)
+        #expect(machine.handleKeyDown(at: 2.60) == .startHoldRecording)
+        #expect(machine.handleKeyUp(at: 3.10) == .stopRecording)
+
+        // 3. Double-tap within 0.40s enters Hands-Free Mode
+        #expect(machine.handleKeyDown(at: 5.00) == .startHoldRecording)
+        #expect(machine.handleKeyUp(at: 5.10) == .stopRecording)
+        #expect(machine.handleKeyDown(at: 5.25) == .enterHandsFreeRecording)
+        #expect(machine.isHandsFreeActive)
+        // Releasing the second tap keeps recording active
+        #expect(machine.handleKeyUp(at: 5.35) == nil)
+        #expect(machine.isHandsFreeActive)
+
+        // Tapping hotkey again while in Hands-Free stops and transcribes
+        #expect(machine.handleKeyDown(at: 10.00) == .stopHandsFreeRecording)
+        #expect(!machine.isHandsFreeActive)
+        #expect(machine.handleKeyUp(at: 10.08) == nil)
+        #expect(machine.mode == .idle)
+
+        // 4. Escape cancels Hands-Free Mode without pasting
+        #expect(machine.handleKeyDown(at: 12.00) == .startHoldRecording)
+        #expect(machine.handleKeyUp(at: 12.08) == .stopRecording)
+        #expect(machine.handleKeyDown(at: 12.20) == .enterHandsFreeRecording)
+        #expect(machine.handleKeyUp(at: 12.28) == nil)
+        #expect(machine.handleEscape() == .cancelRecording)
+        #expect(machine.mode == .idle)
+        #expect(machine.handleEscape() == nil)
+
+        // 5. Disabled double-tap never enters Hands-Free
+        var disabled = HotkeyGestureStateMachine(enableDoubleTapHandsFree: false)
+        #expect(disabled.handleKeyDown(at: 1.00) == .startHoldRecording)
+        #expect(disabled.handleKeyUp(at: 1.08) == .stopRecording)
+        #expect(disabled.handleKeyDown(at: 1.20) == .startHoldRecording)
+        #expect(!disabled.isHandsFreeActive)
+
+        // 6. HotkeyListener routes HID double-tap and Escape keyDown
+        let actions = ActionCollector()
+        let listener = HotkeyListener(hotkey: .capsLock, enableDoubleTapHandsFree: true, capsLockStateResetter: {})
+        listener.onGestureAction = { actions.append($0) }
+
+        listener.processHIDCapsLock(isPressed: true, timestamp: 1.00)
+        listener.processHIDCapsLock(isPressed: false, timestamp: 1.08)
+        listener.processHIDCapsLock(isPressed: true, timestamp: 1.20)
+        listener.processHIDCapsLock(isPressed: false, timestamp: 1.28)
+        #expect(listener.processKeyDown(keyCode: 53)) // Escape cancels and is suppressed
+        #expect(!listener.processKeyDown(keyCode: 53)) // Escape when idle is not suppressed
+
+        #expect(actions.all == [.startHoldRecording, .stopRecording, .enterHandsFreeRecording, .cancelRecording])
+
+        // AppConfig default + backward-compatible decoding for enableDoubleTapHandsFree
+        #expect(AppConfig().enableDoubleTapHandsFree)
+        let decodedEmpty = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
+        #expect(decodedEmpty.enableDoubleTapHandsFree)
+    }
+
+    @Test("ConfigStore migrates legacy dictation-app config to capsflow path automatically")
+    func configStoreMigratesLegacyConfig() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("capsflow-migration-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let legacyURL = tempRoot.appendingPathComponent("dictation-app/config.json")
+        let newURL = tempRoot.appendingPathComponent("capsflow/config.json")
+        let iCloudRoot = tempRoot.appendingPathComponent("iCloudDrive", isDirectory: true)
+
+        let legacyStore = ConfigStore(localConfigURL: legacyURL, legacyLocalConfigURL: nil, iCloudDriveRootURL: iCloudRoot)
+        let legacyConfig = AppConfig(groqAPIKey: "gsk_legacy_key", promptPreset: .coding, hotkey: .rightOption)
+        try legacyStore.save(legacyConfig)
+
+        let migratedStore = ConfigStore(localConfigURL: newURL, legacyLocalConfigURL: legacyURL, iCloudDriveRootURL: iCloudRoot)
+        let loaded = migratedStore.load()
+        #expect(loaded == legacyConfig)
+        #expect(FileManager.default.fileExists(atPath: newURL.path))
+    }
 }
 
 #elseif canImport(XCTest)
@@ -319,7 +407,7 @@ final class DictationCoreXCTests: XCTestCase {
         let iCloudRoot = tempRoot.appendingPathComponent("iCloudDrive", isDirectory: true)
         try FileManager.default.createDirectory(at: iCloudRoot, withIntermediateDirectories: true)
 
-        let store = ConfigStore(localConfigURL: localURL, iCloudDriveRootURL: iCloudRoot)
+        let store = ConfigStore(localConfigURL: localURL, legacyLocalConfigURL: nil, iCloudDriveRootURL: iCloudRoot)
         var config = AppConfig(groqAPIKey: "", customVocabulary: ["SwiftPM"], hotkey: .fnGlobe, useICloudSync: true)
         XCTAssertEqual(config.resolvedAPIKey(environment: ["GROQ_API_KEY": "gsk_from_env"]), "gsk_from_env")
         config.groqAPIKey = "gsk_explicit"
@@ -416,6 +504,14 @@ final class DictationCoreXCTests: XCTestCase {
     }
 }
 #endif
+
+private final class ActionCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [HotkeyGestureAction] = []
+
+    var all: [HotkeyGestureAction] { lock.withLock { items } }
+    func append(_ action: HotkeyGestureAction) { lock.withLock { items.append(action) } }
+}
 
 private final class TestCounter: @unchecked Sendable {
     private let lock = NSLock()

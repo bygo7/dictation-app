@@ -32,7 +32,7 @@ final class SettingsWindowController {
         )
 
         let window = NSWindow(contentViewController: hostingController)
-        window.title = "Dictation App Settings"
+        window.title = "CapsFlow Settings"
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.isReleasedWhenClosed = false
         window.center()

@@ -2,7 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="DictationApp"
+APP_NAME="CapsFlow"
+EXEC_TARGET="DictationApp"
 DIST_DIR="${ROOT_DIR}/dist"
 APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
 CONTENTS_DIR="${APP_BUNDLE}/Contents"
@@ -17,25 +18,34 @@ cd "${ROOT_DIR}"
 
 if [[ "${UNIVERSAL}" == "true" ]]; then
   echo "Building universal release binary (arm64 + x86_64)..."
-  swift build -c release --arch arm64 --arch x86_64
-  BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+  swift build -c release --arch arm64
+  swift build -c release --arch x86_64
+  ARM64_BIN="$(swift build -c release --arch arm64 --show-bin-path)/${EXEC_TARGET}"
+  X86_64_BIN="$(swift build -c release --arch x86_64 --show-bin-path)/${EXEC_TARGET}"
+  if [[ ! -f "${ARM64_BIN}" || ! -f "${X86_64_BIN}" ]]; then
+    echo "Error: compiled universal slices not found (${ARM64_BIN}, ${X86_64_BIN})" >&2
+    exit 1
+  fi
+  echo "Bundling ${APP_BUNDLE}..."
+  rm -rf "${APP_BUNDLE}"
+  mkdir -p "${MACOS_DIR}"
+  lipo -create "${ARM64_BIN}" "${X86_64_BIN}" -output "${MACOS_DIR}/${APP_NAME}"
+  chmod +x "${MACOS_DIR}/${APP_NAME}"
 else
   echo "Building release binary for current architecture ($(uname -m))..."
   swift build -c release
   BIN_DIR="$(swift build -c release --show-bin-path)"
+  BINARY_PATH="${BIN_DIR}/${EXEC_TARGET}"
+  if [[ ! -f "${BINARY_PATH}" ]]; then
+    echo "Error: compiled binary not found at ${BINARY_PATH}" >&2
+    exit 1
+  fi
+  echo "Bundling ${APP_BUNDLE}..."
+  rm -rf "${APP_BUNDLE}"
+  mkdir -p "${MACOS_DIR}"
+  cp "${BINARY_PATH}" "${MACOS_DIR}/${APP_NAME}"
+  chmod +x "${MACOS_DIR}/${APP_NAME}"
 fi
-
-BINARY_PATH="${BIN_DIR}/${APP_NAME}"
-if [[ ! -f "${BINARY_PATH}" ]]; then
-  echo "Error: compiled binary not found at ${BINARY_PATH}" >&2
-  exit 1
-fi
-
-echo "Bundling ${APP_BUNDLE}..."
-rm -rf "${APP_BUNDLE}"
-mkdir -p "${MACOS_DIR}"
-cp "${BINARY_PATH}" "${MACOS_DIR}/${APP_NAME}"
-chmod +x "${MACOS_DIR}/${APP_NAME}"
 
 cat > "${CONTENTS_DIR}/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -45,15 +55,15 @@ cat > "${CONTENTS_DIR}/Info.plist" <<'PLIST'
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>Dictation App</string>
+    <string>CapsFlow</string>
     <key>CFBundleExecutable</key>
-    <string>DictationApp</string>
+    <string>CapsFlow</string>
     <key>CFBundleIdentifier</key>
-    <string>com.dictationapp.menubar</string>
+    <string>com.bygo7.capsflow</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>DictationApp</string>
+    <string>CapsFlow</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -67,7 +77,7 @@ cat > "${CONTENTS_DIR}/Info.plist" <<'PLIST'
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Dictation App needs microphone access to record your voice while holding the dictation hotkey.</string>
+    <string>CapsFlow needs microphone access to record your voice while dictating.</string>
 </dict>
 </plist>
 PLIST

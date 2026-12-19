@@ -1,8 +1,133 @@
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import IOKit
 import IOKit.hid
 import IOKit.hidsystem
+
+public enum HotkeyGestureAction: Equatable, Sendable {
+    case startHoldRecording
+    case stopRecording
+    case enterHandsFreeRecording
+    case stopHandsFreeRecording
+    case cancelRecording
+}
+
+public struct HotkeyGestureStateMachine: Sendable {
+    public enum Mode: Equatable, Sendable {
+        case idle
+        case holding(startedAt: TimeInterval)
+        case handsFree(awaitingEntryRelease: Bool)
+        case stoppingHandsFree
+    }
+
+    public var enableDoubleTapHandsFree: Bool
+    public var holdThreshold: TimeInterval
+    public var doubleTapWindow: TimeInterval
+
+    public private(set) var mode: Mode = .idle
+    private var lastQuickTapUpAt: TimeInterval?
+
+    public init(
+        enableDoubleTapHandsFree: Bool = true,
+        holdThreshold: TimeInterval = 0.25,
+        doubleTapWindow: TimeInterval = 0.40
+    ) {
+        self.enableDoubleTapHandsFree = enableDoubleTapHandsFree
+        self.holdThreshold = holdThreshold
+        self.doubleTapWindow = doubleTapWindow
+    }
+
+    public var isRecordingActive: Bool {
+        switch mode {
+        case .holding, .handsFree:
+            return true
+        case .idle, .stoppingHandsFree:
+            return false
+        }
+    }
+
+    public var isHandsFreeActive: Bool {
+        if case .handsFree = mode {
+            return true
+        }
+        return false
+    }
+
+    public mutating func handleKeyDown(at timestamp: TimeInterval) -> HotkeyGestureAction? {
+        switch mode {
+        case .idle:
+            if enableDoubleTapHandsFree,
+               let lastTap = lastQuickTapUpAt,
+               (timestamp - lastTap) <= doubleTapWindow {
+                lastQuickTapUpAt = nil
+                mode = .handsFree(awaitingEntryRelease: true)
+                return .enterHandsFreeRecording
+            }
+            lastQuickTapUpAt = nil
+            mode = .holding(startedAt: timestamp)
+            return .startHoldRecording
+
+        case .holding:
+            return nil
+
+        case .handsFree(let awaitingEntryRelease):
+            if awaitingEntryRelease {
+                return nil
+            }
+            mode = .stoppingHandsFree
+            lastQuickTapUpAt = nil
+            return .stopHandsFreeRecording
+
+        case .stoppingHandsFree:
+            return nil
+        }
+    }
+
+    public mutating func handleKeyUp(at timestamp: TimeInterval) -> HotkeyGestureAction? {
+        switch mode {
+        case .idle:
+            return nil
+
+        case .holding(let startedAt):
+            let duration = timestamp - startedAt
+            mode = .idle
+            if enableDoubleTapHandsFree && duration < holdThreshold {
+                lastQuickTapUpAt = timestamp
+            } else {
+                lastQuickTapUpAt = nil
+            }
+            return .stopRecording
+
+        case .handsFree(let awaitingEntryRelease):
+            if awaitingEntryRelease {
+                mode = .handsFree(awaitingEntryRelease: false)
+            }
+            return nil
+
+        case .stoppingHandsFree:
+            mode = .idle
+            lastQuickTapUpAt = nil
+            return nil
+        }
+    }
+
+    public mutating func handleEscape() -> HotkeyGestureAction? {
+        switch mode {
+        case .holding, .handsFree:
+            mode = .idle
+            lastQuickTapUpAt = nil
+            return .cancelRecording
+        case .idle, .stoppingHandsFree:
+            return nil
+        }
+    }
+
+    public mutating func reset() {
+        mode = .idle
+        lastQuickTapUpAt = nil
+    }
+}
 
 public final class HotkeyListener: @unchecked Sendable {
     public typealias CapsLockStateResetter = @Sendable () -> Void
@@ -11,6 +136,7 @@ public final class HotkeyListener: @unchecked Sendable {
 
     private let lock = NSLock()
     private var hotkey: HotkeyOption
+    private var gestureMachine: HotkeyGestureStateMachine
     private var isHotkeyPressed = false
     private var pressedViaHID = false
     private var lastHIDCapsLockTimestamp: TimeInterval?
@@ -22,12 +148,15 @@ public final class HotkeyListener: @unchecked Sendable {
 
     public var onKeyDown: (@Sendable () -> Void)?
     public var onKeyUp: (@Sendable () -> Void)?
+    public var onGestureAction: (@Sendable (HotkeyGestureAction) -> Void)?
 
     public init(
         hotkey: HotkeyOption = .capsLock,
+        enableDoubleTapHandsFree: Bool = true,
         capsLockStateResetter: @escaping CapsLockStateResetter = { HotkeyListener.resetCapsLockState() }
     ) {
         self.hotkey = hotkey
+        self.gestureMachine = HotkeyGestureStateMachine(enableDoubleTapHandsFree: enableDoubleTapHandsFree)
         self.capsLockStateResetter = capsLockStateResetter
     }
 
@@ -50,12 +179,14 @@ public final class HotkeyListener: @unchecked Sendable {
     public func updateHotkey(_ newHotkey: HotkeyOption) {
         lock.lock()
         let wasPressed = isHotkeyPressed
+        let wasRecording = gestureMachine.isRecordingActive
         let previousHotkey = hotkey
         let running = eventTap != nil
         hotkey = newHotkey
         isHotkeyPressed = false
         pressedViaHID = false
         lastHIDCapsLockTimestamp = nil
+        gestureMachine.reset()
         lock.unlock()
 
         if running {
@@ -72,6 +203,24 @@ public final class HotkeyListener: @unchecked Sendable {
         if wasPressed {
             onKeyUp?()
         }
+        if wasRecording {
+            onGestureAction?(.cancelRecording)
+        }
+    }
+
+    public func updateDoubleTapHandsFree(_ enabled: Bool) {
+        lock.lock()
+        gestureMachine.enableDoubleTapHandsFree = enabled
+        if !enabled && gestureMachine.isHandsFreeActive {
+            gestureMachine.reset()
+        }
+        lock.unlock()
+    }
+
+    public func resetGestureState() {
+        lock.lock()
+        gestureMachine.reset()
+        lock.unlock()
     }
 
     @discardableResult
@@ -88,6 +237,7 @@ public final class HotkeyListener: @unchecked Sendable {
         lock.unlock()
 
         let mask = CGEventMask(1 << CGEventType.flagsChanged.rawValue)
+            | CGEventMask(1 << CGEventType.keyDown.rawValue)
         let userInfo = Unmanaged.passUnretained(self).toOpaque()
 
         let tap: CFMachPort
@@ -131,6 +281,7 @@ public final class HotkeyListener: @unchecked Sendable {
         let source = runLoopSource
         let manager = hidManager
         let wasPressed = isHotkeyPressed
+        let wasRecording = gestureMachine.isRecordingActive
         let previousHotkey = hotkey
         eventTap = nil
         runLoopSource = nil
@@ -139,6 +290,7 @@ public final class HotkeyListener: @unchecked Sendable {
         isHotkeyPressed = false
         pressedViaHID = false
         lastHIDCapsLockTimestamp = nil
+        gestureMachine.reset()
         lock.unlock()
 
         if let tap {
@@ -156,6 +308,9 @@ public final class HotkeyListener: @unchecked Sendable {
         }
         if wasPressed {
             onKeyUp?()
+        }
+        if wasRecording {
+            onGestureAction?(.cancelRecording)
         }
     }
 
@@ -290,10 +445,30 @@ public final class HotkeyListener: @unchecked Sendable {
             return false
         }
 
+        if type == .keyDown {
+            let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
+            return processKeyDown(keyCode: keyCode)
+        }
+
         guard type == .flagsChanged else { return false }
 
         let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
         return processFlagsChanged(keyCode: keyCode, flags: event.flags)
+    }
+
+    @discardableResult
+    internal func processKeyDown(keyCode: CGKeyCode) -> Bool {
+        guard keyCode == CGKeyCode(kVK_Escape) else { return false }
+
+        lock.lock()
+        let action = gestureMachine.handleEscape()
+        lock.unlock()
+
+        if let action {
+            onGestureAction?(action)
+            return true
+        }
+        return false
     }
 
     internal func processHIDCapsLock(
@@ -310,16 +485,19 @@ public final class HotkeyListener: @unchecked Sendable {
         var triggerDown = false
         var triggerUp = false
         var shouldResetCapsLock = false
+        var gestureAction: HotkeyGestureAction?
 
         if isPressed && !isHotkeyPressed {
             isHotkeyPressed = true
             pressedViaHID = true
             triggerDown = true
+            gestureAction = gestureMachine.handleKeyDown(at: timestamp)
         } else if !isPressed && isHotkeyPressed {
             isHotkeyPressed = false
             pressedViaHID = false
             triggerUp = true
             shouldResetCapsLock = true
+            gestureAction = gestureMachine.handleKeyUp(at: timestamp)
         }
         lock.unlock()
 
@@ -330,6 +508,9 @@ public final class HotkeyListener: @unchecked Sendable {
             onKeyDown?()
         } else if triggerUp {
             onKeyUp?()
+        }
+        if let gestureAction {
+            onGestureAction?(gestureAction)
         }
     }
 
@@ -350,6 +531,7 @@ public final class HotkeyListener: @unchecked Sendable {
         var triggerUp = false
         var shouldSuppress = false
         var shouldResetCapsLock = false
+        var gestureAction: HotkeyGestureAction?
 
         let hasModifier = flags.contains(target.modifierFlag)
 
@@ -363,30 +545,36 @@ public final class HotkeyListener: @unchecked Sendable {
                 } else if hasModifier && !currentlyPressed {
                     isHotkeyPressed = true
                     triggerDown = true
+                    gestureAction = gestureMachine.handleKeyDown(at: timestamp)
                 } else if !hasModifier && currentlyPressed {
                     isHotkeyPressed = false
                     triggerUp = true
                     shouldResetCapsLock = true
+                    gestureAction = gestureMachine.handleKeyUp(at: timestamp)
                 }
             } else if currentlyPressed && !wasPressedViaHID && !hasModifier {
                 // Safety fallback if modifier state cleared without matching keyCode.
                 isHotkeyPressed = false
                 triggerUp = true
                 shouldResetCapsLock = true
+                gestureAction = gestureMachine.handleKeyUp(at: timestamp)
             }
         } else {
             if keyCode == target.keyCode {
                 if hasModifier && !currentlyPressed {
                     isHotkeyPressed = true
                     triggerDown = true
+                    gestureAction = gestureMachine.handleKeyDown(at: timestamp)
                 } else if !hasModifier && currentlyPressed {
                     isHotkeyPressed = false
                     triggerUp = true
+                    gestureAction = gestureMachine.handleKeyUp(at: timestamp)
                 }
             } else if currentlyPressed && !hasModifier {
                 // Safety fallback if modifier state cleared without matching keyCode.
                 isHotkeyPressed = false
                 triggerUp = true
+                gestureAction = gestureMachine.handleKeyUp(at: timestamp)
             }
         }
         lock.unlock()
@@ -398,6 +586,9 @@ public final class HotkeyListener: @unchecked Sendable {
             onKeyDown?()
         } else if triggerUp {
             onKeyUp?()
+        }
+        if let gestureAction {
+            onGestureAction?(gestureAction)
         }
         return shouldSuppress
     }

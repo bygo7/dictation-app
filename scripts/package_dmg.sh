@@ -2,20 +2,27 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="DictationApp"
-VOLUME_NAME="Dictation App"
+APP_NAME="CapsFlow"
+VOLUME_NAME="CapsFlow"
 DIST_DIR="${ROOT_DIR}/dist"
 APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
 DMG_PATH="${DIST_DIR}/${APP_NAME}.dmg"
 
-"${ROOT_DIR}/scripts/build_app.sh" "$@"
+if [[ $# -eq 0 ]]; then
+  if ! "${ROOT_DIR}/scripts/build_app.sh" --universal; then
+    echo "Warning: universal build failed; falling back to host architecture ($(uname -m))..." >&2
+    "${ROOT_DIR}/scripts/build_app.sh"
+  fi
+else
+  "${ROOT_DIR}/scripts/build_app.sh" "$@"
+fi
 
 if [[ ! -d "${APP_BUNDLE}" ]]; then
   echo "Error: app bundle not found at ${APP_BUNDLE}" >&2
   exit 1
 fi
 
-STAGING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dictation-app-dmg.XXXXXX")"
+STAGING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/capsflow-dmg.XXXXXX")"
 cleanup() {
   rm -rf "${STAGING_DIR}"
 }

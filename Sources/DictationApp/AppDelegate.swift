@@ -62,17 +62,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch state {
         case .idle:
             symbolName = "mic"
-            description = "Dictation Ready"
-        case .recording:
+            description = "CapsFlow Ready"
+        case .recording(let handsFree):
             symbolName = "mic.fill"
-            description = "Recording"
+            description = handsFree ? "CapsFlow — Hands-Free Recording" : "CapsFlow — Recording"
             symbolColor = .systemRed
         case .processing:
             symbolName = "ellipsis.circle"
-            description = "Processing"
+            description = "CapsFlow — Processing"
         case .error:
             symbolName = "exclamationmark.triangle"
-            description = "Dictation Error"
+            description = "CapsFlow Error"
             symbolColor = .systemOrange
         }
 
@@ -104,10 +104,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } else if coordinator.effectiveAPIKey == nil {
                 statusTitle = "API Key Needed — Open Settings"
             } else {
-                statusTitle = "Ready — Hold \(coordinator.config.hotkey.shortName)"
+                let gestureHint = coordinator.config.enableDoubleTapHandsFree
+                    ? "Hold or 2× Tap \(coordinator.config.hotkey.shortName)"
+                    : "Hold \(coordinator.config.hotkey.shortName)"
+                statusTitle = "Ready — \(gestureHint)"
             }
-        case .recording:
-            statusTitle = "Recording…"
+        case .recording(let handsFree):
+            statusTitle = handsFree ? "Hands-Free Recording…" : "Recording…"
         case .processing(let stage):
             statusTitle = stage
         case .error(let message):
@@ -196,7 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(
-            title: "Quit Dictation App",
+            title: "Quit CapsFlow",
             action: #selector(quitApp),
             keyEquivalent: "q"
         )

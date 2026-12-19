@@ -27,7 +27,7 @@ final class OnboardingWindowController {
         )
 
         let window = NSWindow(contentViewController: hostingController)
-        window.title = "Dictation App — Setup Wizard"
+        window.title = "CapsFlow — Setup Wizard"
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.isReleasedWhenClosed = false
         window.center()
@@ -124,9 +124,9 @@ struct OnboardingView: View {
                     .font(.system(size: 28))
                     .foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("60-Second Setup")
+                    Text("Welcome to CapsFlow")
                         .font(.headline)
-                    Text("Get native hold-to-talk AI dictation running in 3 quick steps.")
+                    Text("Get native hold-to-talk & hands-free AI dictation running in 60 seconds.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -171,7 +171,7 @@ struct OnboardingView: View {
             Text("1. Connect your free Groq API key")
                 .font(.title3.weight(.semibold))
 
-            Text("Dictation App uses Groq's ultra-fast Whisper & LLM endpoints directly — no subscriptions, no middleman.")
+            Text("CapsFlow uses Groq's ultra-fast Whisper & LLM endpoints directly — no subscriptions, no middleman.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
@@ -235,7 +235,7 @@ struct OnboardingView: View {
             .padding(12)
             .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
 
-            Text("Saved locally to ~/.config/dictation-app/config.json with 0600 permissions.")
+            Text("Saved locally to ~/.config/capsflow/config.json with 0600 permissions.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -303,7 +303,7 @@ struct OnboardingView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.green)
                 } else {
-                    Text("Toggle Dictation App on in System Settings, then return here.")
+                    Text("Toggle CapsFlow on in System Settings, then return here.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -323,7 +323,7 @@ struct OnboardingView: View {
             Text("3. Try it now")
                 .font(.title3.weight(.semibold))
 
-            Text("Click the box below, hold **\(coordinator.config.hotkey.displayName)**, say a sentence, and release. Your cleaned text will paste right in.")
+            Text("Click the box below, **hold \(coordinator.config.hotkey.displayName)** to talk (release to paste), or **double-tap \(coordinator.config.hotkey.shortName)** for Hands-Free mode (tap again or click Stop to paste, Esc to cancel).")
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
@@ -346,13 +346,13 @@ struct OnboardingView: View {
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
                             .stroke(
-                                coordinator.state == .recording ? Color.red : Color.secondary.opacity(0.3),
-                                lineWidth: coordinator.state == .recording ? 2 : 1
+                                coordinator.state.isRecording ? Color.red : Color.secondary.opacity(0.3),
+                                lineWidth: coordinator.state.isRecording ? 2 : 1
                             )
                     )
 
                 if playgroundText.isEmpty {
-                    Text("Click here, hold \(coordinator.config.hotkey.shortName), speak, and release…")
+                    Text("Click here, hold or double-tap \(coordinator.config.hotkey.shortName), speak, and paste…")
                         .font(.body)
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 12)
@@ -382,13 +382,18 @@ struct OnboardingView: View {
     private var stateBadge: some View {
         switch coordinator.state {
         case .idle:
-            Label("Ready — Hold \(coordinator.config.hotkey.shortName)", systemImage: "mic")
+            Label("Ready — Hold or 2× Tap \(coordinator.config.hotkey.shortName)", systemImage: "mic")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
-        case .recording:
-            Label("Recording… Release \(coordinator.config.hotkey.shortName) to paste", systemImage: "mic.fill")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.red)
+        case .recording(let handsFree):
+            Label(
+                handsFree
+                    ? "Hands-Free… Tap \(coordinator.config.hotkey.shortName) or click Stop (Esc to cancel)"
+                    : "Recording… Release \(coordinator.config.hotkey.shortName) to paste",
+                systemImage: handsFree ? "lock.fill" : "mic.fill"
+            )
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.red)
         case .processing(let stage):
             Label(stage, systemImage: "ellipsis.circle")
                 .font(.caption.weight(.medium))

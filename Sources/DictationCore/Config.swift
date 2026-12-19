@@ -124,6 +124,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var customPrompt: String
     public var customVocabulary: [String]
     public var hotkey: HotkeyOption
+    public var enableDoubleTapHandsFree: Bool
     public var useICloudSync: Bool
     public var minimumRecordingDuration: Double
     public var pasteRestoreDelayMs: Int
@@ -139,6 +140,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         customPrompt: String = "",
         customVocabulary: [String] = [],
         hotkey: HotkeyOption = .capsLock,
+        enableDoubleTapHandsFree: Bool = true,
         useICloudSync: Bool = false,
         minimumRecordingDuration: Double = AppConfig.defaultMinimumDuration,
         pasteRestoreDelayMs: Int = AppConfig.defaultPasteRestoreDelayMs,
@@ -153,6 +155,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.customPrompt = customPrompt
         self.customVocabulary = customVocabulary
         self.hotkey = hotkey
+        self.enableDoubleTapHandsFree = enableDoubleTapHandsFree
         self.useICloudSync = useICloudSync
         self.minimumRecordingDuration = minimumRecordingDuration
         self.pasteRestoreDelayMs = pasteRestoreDelayMs
@@ -169,6 +172,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         case customPrompt
         case customVocabulary
         case hotkey
+        case enableDoubleTapHandsFree
         case useICloudSync
         case minimumRecordingDuration
         case pasteRestoreDelayMs
@@ -186,6 +190,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         customPrompt = try container.decodeIfPresent(String.self, forKey: .customPrompt) ?? ""
         customVocabulary = try container.decodeIfPresent([String].self, forKey: .customVocabulary) ?? []
         hotkey = try container.decodeIfPresent(HotkeyOption.self, forKey: .hotkey) ?? .capsLock
+        enableDoubleTapHandsFree = try container.decodeIfPresent(Bool.self, forKey: .enableDoubleTapHandsFree) ?? true
         useICloudSync = try container.decodeIfPresent(Bool.self, forKey: .useICloudSync) ?? false
         minimumRecordingDuration = try container.decodeIfPresent(Double.self, forKey: .minimumRecordingDuration) ?? Self.defaultMinimumDuration
         pasteRestoreDelayMs = try container.decodeIfPresent(Int.self, forKey: .pasteRestoreDelayMs) ?? Self.defaultPasteRestoreDelayMs
@@ -226,22 +231,32 @@ public enum ConfigStoreError: LocalizedError {
 
 public final class ConfigStore: Sendable {
     public let localConfigURL: URL
+    public let legacyLocalConfigURL: URL?
     public let iCloudDriveRootURL: URL
     public let iCloudConfigURL: URL
 
     public init(
         localConfigURL: URL = ConfigStore.defaultLocalConfigURL(),
+        legacyLocalConfigURL: URL? = ConfigStore.defaultLegacyLocalConfigURL(),
         iCloudDriveRootURL: URL = ConfigStore.defaultICloudDriveRootURL(),
         iCloudConfigURL: URL? = nil
     ) {
         self.localConfigURL = localConfigURL
+        self.legacyLocalConfigURL = legacyLocalConfigURL
         self.iCloudDriveRootURL = iCloudDriveRootURL
         self.iCloudConfigURL = iCloudConfigURL ?? iCloudDriveRootURL
-            .appendingPathComponent("DictationApp", isDirectory: true)
+            .appendingPathComponent("CapsFlow", isDirectory: true)
             .appendingPathComponent("config.json", isDirectory: false)
     }
 
     public static func defaultLocalConfigURL() -> URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config", isDirectory: true)
+            .appendingPathComponent("capsflow", isDirectory: true)
+            .appendingPathComponent("config.json", isDirectory: false)
+    }
+
+    public static func defaultLegacyLocalConfigURL() -> URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".config", isDirectory: true)
             .appendingPathComponent("dictation-app", isDirectory: true)
@@ -265,13 +280,22 @@ public final class ConfigStore: Sendable {
     }
 
     public func load() -> AppConfig {
-        let localConfig = readConfig(from: localConfigURL)
-        if let local = localConfig {
+        if let local = readConfig(from: localConfigURL) {
             if local.useICloudSync, var synced = readConfig(from: iCloudConfigURL) {
                 synced.useICloudSync = true
                 return synced
             }
             return local
+        }
+        if let legacyURL = legacyLocalConfigURL,
+           legacyURL.standardizedFileURL != localConfigURL.standardizedFileURL,
+           let migrated = readConfig(from: legacyURL) {
+            try? writeConfig(migrated, to: localConfigURL)
+            if migrated.useICloudSync, var synced = readConfig(from: iCloudConfigURL) {
+                synced.useICloudSync = true
+                return synced
+            }
+            return migrated
         }
         return AppConfig()
     }
