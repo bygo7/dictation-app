@@ -55,38 +55,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func updateStatusIcon(for state: DictationState) {
         guard let button = statusItem.button else { return }
 
-        let symbolName: String
         let description: String
-        var symbolColor: NSColor? = nil
-
         switch state {
         case .idle:
-            symbolName = "mic"
-            description = "CapsFlow Ready"
+            description = "CapsFlow — Ready"
         case .recording(let handsFree):
-            symbolName = "mic.fill"
-            description = handsFree ? "CapsFlow — Hands-Free Recording" : "CapsFlow — Recording"
-            symbolColor = .systemRed
-        case .processing:
-            symbolName = "ellipsis.circle"
-            description = "CapsFlow — Processing"
+            description = handsFree ? "CapsFlow — Hands-Free Recording" : "CapsFlow — Listening"
+        case .processing(let stage):
+            description = "CapsFlow — \(stage)"
         case .error:
-            symbolName = "exclamationmark.triangle"
-            description = "CapsFlow Error"
-            symbolColor = .systemOrange
+            description = "CapsFlow — Error"
         }
 
-        if let baseImage = NSImage(systemSymbolName: symbolName, accessibilityDescription: description) {
-            if let symbolColor {
-                let config = NSImage.SymbolConfiguration(paletteColors: [symbolColor])
-                let tinted = baseImage.withSymbolConfiguration(config) ?? baseImage
-                tinted.isTemplate = false
-                button.image = tinted
-            } else {
-                baseImage.isTemplate = true
-                button.image = baseImage
-            }
-        }
+        let icon = MenuBarIconRenderer.image(for: state)
+        icon.accessibilityDescription = description
+        button.image = icon
         button.toolTip = description
     }
 
@@ -96,33 +79,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         coordinator.refreshPermissionsAndListener()
         menu.removeAllItems()
 
+        // Status Header
         let statusTitle: String
+        let statusSymbol: String
         switch coordinator.state {
         case .idle:
             if !coordinator.permissions.allGranted {
                 statusTitle = "Permissions Needed (\(coordinator.permissions.missingSummary.joined(separator: ", ")))"
+                statusSymbol = "exclamationmark.shield"
             } else if coordinator.effectiveAPIKey == nil {
-                statusTitle = "API Key Needed — Open Settings"
+                statusTitle = "API Key Needed — Open Setup Wizard"
+                statusSymbol = "key"
             } else {
                 let gestureHint = coordinator.config.enableDoubleTapHandsFree
                     ? "Hold or 2× Tap \(coordinator.config.hotkey.shortName)"
                     : "Hold \(coordinator.config.hotkey.shortName)"
-                statusTitle = "Ready — \(gestureHint)"
+                statusTitle = "Ready · \(gestureHint)"
+                statusSymbol = "waveform"
             }
         case .recording(let handsFree):
-            statusTitle = handsFree ? "Hands-Free Recording…" : "Recording…"
+            statusTitle = handsFree ? "Hands-Free Recording…" : "Listening…"
+            statusSymbol = handsFree ? "lock.fill" : "waveform.circle.fill"
         case .processing(let stage):
             statusTitle = stage
+            statusSymbol = "sparkles"
         case .error(let message):
-            statusTitle = "Error: \(message)"
+            statusTitle = "Error: \(truncate(message, maxLength: 42))"
+            statusSymbol = "exclamationmark.triangle"
         }
 
-        let statusLine = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
-        statusLine.isEnabled = false
-        menu.addItem(statusLine)
+        let statusItemRow = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
+        statusItemRow.isEnabled = false
+        statusItemRow.image = NSImage(systemSymbolName: statusSymbol, accessibilityDescription: nil)
+        menu.addItem(statusItemRow)
 
         if let lastError = coordinator.lastError, case .idle = coordinator.state {
-            let errorItem = NSMenuItem(title: "Last Error: \(truncate(lastError, maxLength: 48))", action: nil, keyEquivalent: "")
+            let errorItem = NSMenuItem(title: "Last Error: \(truncate(lastError, maxLength: 44))", action: nil, keyEquivalent: "")
             errorItem.isEnabled = false
             menu.addItem(errorItem)
         }
@@ -130,21 +122,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !coordinator.lastTranscript.isEmpty {
             menu.addItem(.separator())
             let copyItem = NSMenuItem(
-                title: "Copy Last: \"\(truncate(coordinator.lastTranscript, maxLength: 36))\"",
+                title: "Copy Last: \"\(truncate(coordinator.lastTranscript, maxLength: 34))\"",
                 action: #selector(copyLastTranscript),
                 keyEquivalent: ""
             )
             copyItem.target = self
+            copyItem.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
             menu.addItem(copyItem)
         }
 
         menu.addItem(.separator())
 
+        // Dictation Mode Submenu
         let modeItem = NSMenuItem(
-            title: "Mode: \(coordinator.config.promptPreset.displayName)",
+            title: "Mode · \(coordinator.config.promptPreset.displayName)",
             action: nil,
             keyEquivalent: ""
         )
+        modeItem.image = NSImage(systemSymbolName: coordinator.config.promptPreset.iconName, accessibilityDescription: nil)
         let modeSubmenu = NSMenu()
         for preset in PromptPreset.allCases {
             let presetItem = NSMenuItem(
@@ -155,19 +150,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             presetItem.target = self
             presetItem.representedObject = preset.rawValue
             presetItem.state = coordinator.config.promptPreset == preset ? .on : .off
+            presetItem.image = NSImage(systemSymbolName: preset.iconName, accessibilityDescription: nil)
             modeSubmenu.addItem(presetItem)
         }
         modeItem.submenu = modeSubmenu
         menu.addItem(modeItem)
 
         let cleanupItem = NSMenuItem(
-            title: "LLM Cleanup (\(coordinator.config.cleanupModel))",
+            title: "LLM Cleanup",
             action: #selector(toggleCleanup),
             keyEquivalent: ""
         )
         cleanupItem.target = self
         cleanupItem.state = coordinator.config.enableLLMCleanup ? .on : .off
+        cleanupItem.image = NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: nil)
         menu.addItem(cleanupItem)
+
+        menu.addItem(.separator())
 
         let setupWizardItem = NSMenuItem(
             title: "Setup Wizard…",
@@ -175,17 +174,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             keyEquivalent: ""
         )
         setupWizardItem.target = self
+        setupWizardItem.image = NSImage(systemSymbolName: "sparkles.rectangle.stack", accessibilityDescription: nil)
         menu.addItem(setupWizardItem)
 
         let permissionsTitle = coordinator.permissions.allGranted
-            ? "Permissions (All Granted)"
-            : "Permissions (Action Needed)…"
+            ? "Permissions · All Granted"
+            : "Permissions · Action Needed"
         let permissionsItem = NSMenuItem(
             title: permissionsTitle,
             action: #selector(openPermissions),
             keyEquivalent: ""
         )
         permissionsItem.target = self
+        permissionsItem.image = NSImage(
+            systemSymbolName: coordinator.permissions.allGranted ? "checkmark.shield" : "exclamationmark.shield",
+            accessibilityDescription: nil
+        )
         menu.addItem(permissionsItem)
 
         let settingsItem = NSMenuItem(
@@ -194,6 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             keyEquivalent: ","
         )
         settingsItem.target = self
+        settingsItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
         menu.addItem(settingsItem)
 
         menu.addItem(.separator())
