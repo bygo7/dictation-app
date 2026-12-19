@@ -31,6 +31,8 @@ public final class AudioRecorder: @unchecked Sendable {
     private var isRecordingFlag = false
 
     public var onAudioLevel: (@Sendable (Float) -> Void)?
+    /// CoreAudio UID of the microphone to use. Empty means the system default input.
+    public var inputDeviceUID: String = ""
 
     public init() {}
 
@@ -50,6 +52,7 @@ public final class AudioRecorder: @unchecked Sendable {
         lock.unlock()
 
         let engine = AVAudioEngine()
+        AudioDevices.applyInputDevice(uid: inputDeviceUID, to: engine)
         let inputNode = engine.inputNode
         let inputFormat = inputNode.outputFormat(forBus: 0)
 

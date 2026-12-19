@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var indicatorController: FloatingIndicatorController!
     private var settingsController: SettingsWindowController!
     private var onboardingController: OnboardingWindowController!
+    private var voiceNudge: VoiceNudgeScheduler!
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -19,18 +20,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         indicatorController = FloatingIndicatorController(coordinator: coordinator)
         settingsController = SettingsWindowController(coordinator: coordinator)
         onboardingController = OnboardingWindowController(coordinator: coordinator)
+        voiceNudge = VoiceNudgeScheduler(coordinator: coordinator)
 
         setupStatusItem()
         bindCoordinator()
 
         coordinator.start()
+        voiceNudge.start()
 
-        if coordinator.effectiveAPIKey == nil || !coordinator.permissions.allGranted {
+        // First launch shows the full setup. After that, only reopen it when something is missing.
+        if !coordinator.config.hasCompletedOnboarding
+            || coordinator.effectiveAPIKey == nil
+            || !coordinator.permissions.allGranted {
             onboardingController.show()
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        voiceNudge.stop()
         coordinator.stop()
     }
 

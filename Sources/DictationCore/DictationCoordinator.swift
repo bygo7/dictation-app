@@ -27,6 +27,17 @@ public final class DictationCoordinator: ObservableObject {
     @Published public private(set) var lastTranscript: String = ""
     @Published public private(set) var lastError: String?
     @Published public var config: AppConfig
+    /// True while the user holds the hotkey. Drives the onboarding shortcut test.
+    @Published public private(set) var isHotkeyPressed: Bool = false
+    /// Live level from the onboarding mic test, 0...1.
+    @Published public private(set) var micTestLevel: Float = 0
+    @Published public private(set) var micTestError: String?
+    /// When the last dictation was pasted. Drives the voice nudge.
+    @Published public private(set) var lastDictationAt: Date?
+    /// While true, hotkey gestures do not start recordings (the shortcut test uses this).
+    public var isDictationSuspended: Bool = false {
+        didSet { if isDictationSuspended { hotkeyListener.resetGestureState() } }
+    }
 
     public let configStore: ConfigStore
 
@@ -36,6 +47,7 @@ public final class DictationCoordinator: ObservableObject {
     private let clipboardPaster: ClipboardPaster
     private var errorDismissTask: Task<Void, Never>?
     private var activePipelineTask: Task<Void, Never>?
+    private let micLevelMonitor = MicLevelMonitor()
 
     public init(
         configStore: ConfigStore = ConfigStore(),
@@ -63,6 +75,13 @@ public final class DictationCoordinator: ObservableObject {
             }
         }
 
+        self.hotkeyListener.onKeyDown = { [weak self] in
+            Task { @MainActor [weak self] in self?.isHotkeyPressed = true }
+        }
+        self.hotkeyListener.onKeyUp = { [weak self] in
+            Task { @MainActor [weak self] in self?.isHotkeyPressed = false }
+        }
+
         self.hotkeyListener.onGestureAction = { [weak self] action in
             Task { @MainActor [weak self] in
                 self?.handleGestureAction(action)
@@ -75,6 +94,7 @@ public final class DictationCoordinator: ObservableObject {
     }
 
     public func stop() {
+        stopMicTest()
         errorDismissTask?.cancel()
         activePipelineTask?.cancel()
         audioRecorder.cancel()
@@ -148,6 +168,27 @@ public final class DictationCoordinator: ObservableObject {
         refreshPermissionsAndListener()
     }
 
+    /// Starts the onboarding mic test on the configured microphone.
+    public func startMicTest() {
+        micTestError = nil
+        micTestLevel = 0
+        do {
+            try micLevelMonitor.start(deviceUID: config.inputDeviceUID) { [weak self] level in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.micTestLevel = (self.micTestLevel * 0.6) + (level * 0.4)
+                }
+            }
+        } catch {
+            micTestError = error.localizedDescription
+        }
+    }
+
+    public func stopMicTest() {
+        micLevelMonitor.stop()
+        micTestLevel = 0
+    }
+
     public var effectiveAPIKey: String? {
         config.resolvedAPIKey()
     }
@@ -171,6 +212,10 @@ public final class DictationCoordinator: ObservableObject {
     }
 
     private func handleGestureAction(_ action: HotkeyGestureAction) {
+        if isDictationSuspended {
+            hotkeyListener.resetGestureState()
+            return
+        }
         switch action {
         case .startHoldRecording:
             startRecording(handsFree: false)
@@ -213,6 +258,7 @@ public final class DictationCoordinator: ObservableObject {
 
         do {
             audioLevel = 0
+            audioRecorder.inputDeviceUID = config.inputDeviceUID
             try audioRecorder.start()
             state = .recording(handsFree: handsFree)
             lastError = nil
@@ -258,7 +304,7 @@ public final class DictationCoordinator: ObservableObject {
                     wavData: wavData,
                     apiKey: apiKey,
                     model: currentConfig.whisperModel,
-                    language: currentConfig.language.isEmpty ? nil : currentConfig.language,
+                    language: currentConfig.whisperLanguage,
                     prompt: whisperPrompt
                 )
 
@@ -295,6 +341,7 @@ public final class DictationCoordinator: ObservableObject {
                     text: currentConfig.textForPaste(finalText),
                     restoreDelayMs: currentConfig.pasteRestoreDelayMs
                 )
+                self.lastDictationAt = Date()
                 self.state = .idle
             } catch {
                 if !Task.isCancelled {

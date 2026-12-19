@@ -166,8 +166,13 @@ struct SettingsView: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 12, design: .monospaced))
                 }
-                labeledField("Language hint (optional, e.g. en, ko)") {
-                    TextField("Language", text: $draft.language).textFieldStyle(.roundedBorder)
+                labeledField("Languages you speak (one: Whisper expects it; several or none: auto-detect)") {
+                    Menu(languagesMenuTitle) {
+                        ForEach(SpokenLanguage.all) { language in
+                            Toggle("\(language.name) · \(language.nativeName)", isOn: languageBinding(language.code))
+                        }
+                    }
+                    .frame(maxWidth: 320, alignment: .leading)
                 }
                 Toggle("Enable LLM cleanup", isOn: $draft.enableLLMCleanup)
                 if draft.enableLLMCleanup {
@@ -178,6 +183,20 @@ struct SettingsView: View {
                     }
                 }
                 Toggle("Append trailing space after pasted text", isOn: $draft.appendTrailingSpace)
+            }
+
+            SectionCard(title: "Microphone & Reminders") {
+                labeledField("Microphone") {
+                    Picker("Microphone", selection: $draft.inputDeviceUID) {
+                        Text("System default (\(AudioDevices.defaultInputDeviceName() ?? "none"))").tag("")
+                        ForEach(AudioDevices.inputDevices()) { mic in
+                            Text(mic.name).tag(mic.uid)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 320, alignment: .leading)
+                }
+                Toggle("Remind me to use my voice (at most once a day, 10 am to 6 pm)", isOn: $draft.enableVoiceNudges)
             }
 
             SectionCard(title: "Config & Sync") {
@@ -191,6 +210,24 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private var languagesMenuTitle: String {
+        let names = draft.languages.compactMap { SpokenLanguage.named($0)?.name }
+        return names.isEmpty ? "Auto-detect" : names.joined(separator: ", ")
+    }
+
+    private func languageBinding(_ code: String) -> Binding<Bool> {
+        Binding(
+            get: { draft.languages.contains(code) },
+            set: { on in
+                if on {
+                    if !draft.languages.contains(code) { draft.languages.append(code) }
+                } else {
+                    draft.languages.removeAll { $0 == code }
+                }
+            }
+        )
     }
 
     private func labeledField<Field: View>(_ label: String, @ViewBuilder field: () -> Field) -> some View {

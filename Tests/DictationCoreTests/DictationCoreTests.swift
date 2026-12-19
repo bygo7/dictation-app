@@ -362,6 +362,30 @@ struct DictationCoreTests {
         #expect(decodedEmpty.enableDoubleTapHandsFree)
     }
 
+    @Test("whisperLanguage sends one chosen language and auto-detects for several or none")
+    func whisperLanguageRules() {
+        #expect(AppConfig(languages: ["ko"]).whisperLanguage == "ko")
+        #expect(AppConfig(languages: ["en", "ko"]).whisperLanguage == nil)
+        #expect(AppConfig(languages: []).whisperLanguage == nil)
+        #expect(AppConfig(language: "ja", languages: []).whisperLanguage == "ja")
+        #expect(AppConfig(language: "ja", languages: ["en", "ko"]).whisperLanguage == nil)
+    }
+
+    @Test("Older configs with a key count as set up; new fields get safe defaults")
+    func onboardingFlagDefaults() throws {
+        let withKey = try JSONDecoder().decode(AppConfig.self, from: Data(#"{"groqAPIKey":"gsk_x"}"#.utf8))
+        #expect(withKey.hasCompletedOnboarding)
+        #expect(withKey.languages.isEmpty)
+        #expect(withKey.inputDeviceUID.isEmpty)
+        #expect(!withKey.enableVoiceNudges)
+
+        let empty = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
+        #expect(!empty.hasCompletedOnboarding)
+
+        let explicit = try JSONDecoder().decode(AppConfig.self, from: Data(#"{"groqAPIKey":"gsk_x","hasCompletedOnboarding":false}"#.utf8))
+        #expect(!explicit.hasCompletedOnboarding)
+    }
+
     @Test("ConfigStore migrates legacy dictation-app config to the wren path automatically")
     func configStoreMigratesLegacyConfig() throws {
         let tempRoot = FileManager.default.temporaryDirectory
