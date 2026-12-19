@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import AVFoundation
 import CoreGraphics
+import IOKit.hid
 import Foundation
 
 public struct PermissionSnapshot: Equatable, Sendable {
@@ -31,7 +32,7 @@ public enum PermissionsManager {
         PermissionSnapshot(
             microphone: AVCaptureDevice.authorizationStatus(for: .audio),
             accessibility: AXIsProcessTrusted(),
-            inputMonitoring: CGPreflightListenEventAccess()
+            inputMonitoring: isInputMonitoringGranted()
         )
     }
 
@@ -65,16 +66,23 @@ public enum PermissionsManager {
         return granted
     }
 
-    /// macOS shows the Input Monitoring prompt only once per app. Later calls to
-    /// CGRequestListenEventAccess return false and show nothing, and on recent macOS the
-    /// first call may only add the app to the list switched off. So if access is still
-    /// missing after the request, open the Input Monitoring pane where the user can turn it on.
+    /// Input Monitoring as the keyboard (IOHID) API sees it. Wren reads Caps Lock presses
+    /// through IOHIDManager, which needs this. The event-tap check
+    /// (CGPreflightListenEventAccess) can report true for an app that has Accessibility
+    /// while IOHID access is still missing, so it is the wrong check for Wren.
+    public static func isInputMonitoringGranted() -> Bool {
+        IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+    }
+
+    /// Asks for Input Monitoring with the IOHID request, which also adds Wren to the
+    /// Input Monitoring list in System Settings. macOS shows the prompt only once per app,
+    /// so if access is still missing afterwards, open the Input Monitoring pane.
     @discardableResult
     public static func requestInputMonitoring() -> Bool {
-        if CGPreflightListenEventAccess() {
+        if isInputMonitoringGranted() {
             return true
         }
-        let granted = CGRequestListenEventAccess()
+        let granted = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
         if !granted {
             openInputMonitoringSettings()
         }

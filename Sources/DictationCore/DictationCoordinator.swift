@@ -112,6 +112,11 @@ public final class DictationCoordinator: ObservableObject {
         } else {
             isHotkeyListenerActive = true
         }
+        // Once Input Monitoring is granted, start() also starts the Caps Lock keyboard
+        // monitor if it isn't running yet (start() is safe to call again).
+        if permissions.inputMonitoring && hotkeyListener.isRunning {
+            _ = hotkeyListener.start()
+        }
     }
 
     public func saveConfig(_ updated: AppConfig) -> String? {
