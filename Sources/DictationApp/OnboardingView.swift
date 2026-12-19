@@ -27,7 +27,7 @@ final class OnboardingWindowController {
         )
 
         let window = NSWindow(contentViewController: hostingController)
-        window.title = "CapsFlow — Setup Wizard"
+        window.title = "Wren — Setup Wizard"
         window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -125,9 +125,9 @@ struct OnboardingView: View {
     private var headerView: some View {
         VStack(spacing: 16) {
             HStack(spacing: 14) {
-                CapsFlowBrandMark(size: 52)
+                WrenBrandMark(size: 52)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Welcome to CapsFlow")
+                    Text("Welcome to Wren")
                         .font(.system(size: 20, weight: .bold))
                     Text("Hold Caps Lock. Words flow.")
                         .font(.system(size: 12.5, weight: .medium))
@@ -198,7 +198,7 @@ struct OnboardingView: View {
             Text("1. Connect your free Groq API key")
                 .font(.title3.weight(.semibold))
 
-            Text("CapsFlow uses Groq's ultra-fast Whisper & LLM endpoints directly — no subscriptions, no middleman.")
+            Text("Wren uses Groq's ultra-fast Whisper & LLM endpoints directly — no subscriptions, no middleman.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
@@ -264,7 +264,7 @@ struct OnboardingView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface()
 
-            Text("Saved locally to ~/.config/capsflow/config.json with 0600 permissions.")
+            Text("Saved locally to ~/.config/wren/config.json with 0600 permissions.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -335,7 +335,7 @@ struct OnboardingView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.green)
                 } else {
-                    Text("Toggle CapsFlow on in System Settings, then return here.")
+                    Text("Toggle Wren on in System Settings, then return here.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

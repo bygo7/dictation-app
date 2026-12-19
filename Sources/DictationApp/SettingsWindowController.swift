@@ -32,7 +32,7 @@ final class SettingsWindowController {
         )
 
         let window = NSWindow(contentViewController: hostingController)
-        window.title = "CapsFlow Settings"
+        window.title = "Wren Settings"
         window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden

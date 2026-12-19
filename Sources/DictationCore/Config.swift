@@ -231,35 +231,43 @@ public enum ConfigStoreError: LocalizedError {
 
 public final class ConfigStore: Sendable {
     public let localConfigURL: URL
-    public let legacyLocalConfigURL: URL?
+    /// Older config locations, newest first. `load()` copies the first one it finds to `localConfigURL`.
+    public let legacyLocalConfigURLs: [URL]
     public let iCloudDriveRootURL: URL
     public let iCloudConfigURL: URL
+    /// The iCloud config written by the CapsFlow release. Read when `iCloudConfigURL` has none yet.
+    public let legacyICloudConfigURL: URL
 
     public init(
         localConfigURL: URL = ConfigStore.defaultLocalConfigURL(),
-        legacyLocalConfigURL: URL? = ConfigStore.defaultLegacyLocalConfigURL(),
+        legacyLocalConfigURLs: [URL] = ConfigStore.defaultLegacyLocalConfigURLs(),
         iCloudDriveRootURL: URL = ConfigStore.defaultICloudDriveRootURL(),
         iCloudConfigURL: URL? = nil
     ) {
         self.localConfigURL = localConfigURL
-        self.legacyLocalConfigURL = legacyLocalConfigURL
+        self.legacyLocalConfigURLs = legacyLocalConfigURLs
         self.iCloudDriveRootURL = iCloudDriveRootURL
         self.iCloudConfigURL = iCloudConfigURL ?? iCloudDriveRootURL
+            .appendingPathComponent("Wren", isDirectory: true)
+            .appendingPathComponent("config.json", isDirectory: false)
+        self.legacyICloudConfigURL = iCloudDriveRootURL
             .appendingPathComponent("CapsFlow", isDirectory: true)
             .appendingPathComponent("config.json", isDirectory: false)
     }
 
     public static func defaultLocalConfigURL() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config", isDirectory: true)
-            .appendingPathComponent("capsflow", isDirectory: true)
-            .appendingPathComponent("config.json", isDirectory: false)
+        localConfigURL(folder: "wren")
     }
 
-    public static func defaultLegacyLocalConfigURL() -> URL {
+    /// CapsFlow (v1.0) first, then the original dictation-app location.
+    public static func defaultLegacyLocalConfigURLs() -> [URL] {
+        [localConfigURL(folder: "capsflow"), localConfigURL(folder: "dictation-app")]
+    }
+
+    private static func localConfigURL(folder: String) -> URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".config", isDirectory: true)
-            .appendingPathComponent("dictation-app", isDirectory: true)
+            .appendingPathComponent(folder, isDirectory: true)
             .appendingPathComponent("config.json", isDirectory: false)
     }
 
@@ -281,23 +289,25 @@ public final class ConfigStore: Sendable {
 
     public func load() -> AppConfig {
         if let local = readConfig(from: localConfigURL) {
-            if local.useICloudSync, var synced = readConfig(from: iCloudConfigURL) {
-                synced.useICloudSync = true
-                return synced
-            }
-            return local
+            return preferICloud(local)
         }
-        if let legacyURL = legacyLocalConfigURL,
-           legacyURL.standardizedFileURL != localConfigURL.standardizedFileURL,
-           let migrated = readConfig(from: legacyURL) {
-            try? writeConfig(migrated, to: localConfigURL)
-            if migrated.useICloudSync, var synced = readConfig(from: iCloudConfigURL) {
-                synced.useICloudSync = true
-                return synced
+        for legacyURL in legacyLocalConfigURLs
+        where legacyURL.standardizedFileURL != localConfigURL.standardizedFileURL {
+            if let migrated = readConfig(from: legacyURL) {
+                try? writeConfig(migrated, to: localConfigURL)
+                return preferICloud(migrated)
             }
-            return migrated
         }
         return AppConfig()
+    }
+
+    private func preferICloud(_ local: AppConfig) -> AppConfig {
+        guard local.useICloudSync else { return local }
+        if var synced = readConfig(from: iCloudConfigURL) ?? readConfig(from: legacyICloudConfigURL) {
+            synced.useICloudSync = true
+            return synced
+        }
+        return local
     }
 
     public func save(_ config: AppConfig) throws {

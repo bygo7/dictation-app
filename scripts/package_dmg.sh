@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="CapsFlow"
-VOLUME_NAME="CapsFlow"
+APP_NAME="Wren"
+VOLUME_NAME="Wren"
 DIST_DIR="${ROOT_DIR}/dist"
 APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
 DMG_PATH="${DIST_DIR}/${APP_NAME}.dmg"
@@ -22,7 +22,7 @@ if [[ ! -d "${APP_BUNDLE}" ]]; then
   exit 1
 fi
 
-STAGING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/capsflow-dmg.XXXXXX")"
+STAGING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/wren-dmg.XXXXXX")"
 cleanup() {
   rm -rf "${STAGING_DIR}"
 }
