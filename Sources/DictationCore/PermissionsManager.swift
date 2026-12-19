@@ -78,12 +78,12 @@ public enum PermissionsManager {
     /// Input Monitoring list in System Settings. macOS shows the prompt only once per app,
     /// so if access is still missing afterwards, open the Input Monitoring pane.
     @discardableResult
-    public static func requestInputMonitoring() -> Bool {
+    public static func requestInputMonitoring(openSettingsIfDenied: Bool = true) -> Bool {
         if isInputMonitoringGranted() {
             return true
         }
         let granted = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
-        if !granted {
+        if !granted && openSettingsIfDenied {
             openInputMonitoringSettings()
         }
         return granted
