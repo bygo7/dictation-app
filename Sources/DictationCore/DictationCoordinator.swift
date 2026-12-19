@@ -90,6 +90,12 @@ public final class DictationCoordinator: ObservableObject {
     }
 
     public func start() {
+        // macOS lists an app under Input Monitoring only after the app asks for it once.
+        // Ask at launch, without opening System Settings, so Wren is always in the list
+        // and the user only has to switch it on.
+        if !PermissionsManager.isInputMonitoringGranted() {
+            PermissionsManager.requestInputMonitoring(openSettingsIfDenied: false)
+        }
         refreshPermissionsAndListener()
     }
 
