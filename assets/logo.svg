@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="35%" cy="28%" r="78%">
+      <stop offset="0%" stop-color="#181E34"/>
+      <stop offset="52%" stop-color="#101423"/>
+      <stop offset="100%" stop-color="#0B0D14"/>
+    </radialGradient>
+    <radialGradient id="waveAura" cx="72%" cy="50%" r="44%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#22D3EE" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="topSheen" x1="0.5" y1="0" x2="0.5" y2="0.38">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="keycapFill" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#2E3652"/>
+      <stop offset="55%" stop-color="#1C2134"/>
+      <stop offset="100%" stop-color="#141826"/>
+    </linearGradient>
+    <linearGradient id="keycapBorder" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#8B5CF6" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0.88"/>
+    </linearGradient>
+    <linearGradient id="bar1" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="bar2" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="100%" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="bar3" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#8B5CF6" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="keyShadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+
+  <!-- Obsidian-navy squircle -->
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="url(#bg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="url(#waveAura)"/>
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="url(#topSheen)"/>
+  <rect x="25.5" y="25.5" width="461" height="461" rx="102.5" stroke="url(#rimGrad)" stroke-width="3"/>
+
+  <!-- Tactile Caps Lock Keycap -->
+  <g filter="url(#keyShadow)">
+    <rect x="82" y="151.6" width="208.8" height="208.8" rx="46" fill="url(#keycapFill)" stroke="url(#keycapBorder)" stroke-width="3"/>
+    <rect x="94.5" y="164.1" width="183.8" height="183.8" rx="37.5" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.8"/>
+  </g>
+
+  <!-- Caps Lock Glyph (⇪) -->
+  <g fill="#F4F6FF" fill-opacity="0.96">
+    <path d="M186.4 208.2 L234.2 253.2 L207.5 253.2 L207.5 274.4 L165.3 274.4 L165.3 253.2 L138.6 253.2 Z"/>
+    <rect x="163.5" y="287.5" width="45.8" height="14.7" rx="5.5"/>
+  </g>
+
+  <!-- 3 Glowing Audio Wave Bars (#6366F1 -> #8B5CF6 -> #22D3EE) -->
+  <g filter="url(#glow)">
+    <rect x="311.7" y="191.0" width="31.5" height="130.0" rx="15.75" fill="url(#bar1)"/>
+    <rect x="363.6" y="149.3" width="31.5" height="213.4" rx="15.75" fill="url(#bar2)"/>
+    <rect x="415.5" y="181.8" width="31.5" height="148.4" rx="15.75" fill="url(#bar3)"/>
+  </g>
+</svg>

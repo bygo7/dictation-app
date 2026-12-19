@@ -1,6 +1,10 @@
+<p align="center">
+  <img src="assets/hero-banner.png" alt="CapsFlow — Hold Caps Lock. Words flow." width="100%" />
+</p>
+
 # CapsFlow
 
-**The $0/mo open-source Wispr Flow alternative for macOS.**
+**Hold Caps Lock. Words flow.** — The $0/mo open-source Wispr Flow alternative for macOS.
 
 Native Swift menu-bar AI dictation with **zero third-party dependencies** and **0 MB local model RAM**, built as a Universal binary for both **Apple Silicon** and **Intel Macs** (macOS 14+). **Hold Caps Lock ⇪** for quick dictation or **double-tap Caps Lock ⇪** for Hands-Free mode — your voice is transcribed with Groq Whisper, cleaned up with an LLM, and pasted straight into your cursor without clobbering your clipboard.
 

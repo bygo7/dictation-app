@@ -8,6 +8,8 @@ DIST_DIR="${ROOT_DIR}/dist"
 APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
 CONTENTS_DIR="${APP_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
+RESOURCES_DIR="${CONTENTS_DIR}/Resources"
+ICON_SRC="${ROOT_DIR}/assets/AppIcon.icns"
 
 UNIVERSAL=false
 if [[ "${1:-}" == "--universal" ]]; then
@@ -28,7 +30,7 @@ if [[ "${UNIVERSAL}" == "true" ]]; then
   fi
   echo "Bundling ${APP_BUNDLE}..."
   rm -rf "${APP_BUNDLE}"
-  mkdir -p "${MACOS_DIR}"
+  mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
   lipo -create "${ARM64_BIN}" "${X86_64_BIN}" -output "${MACOS_DIR}/${APP_NAME}"
   chmod +x "${MACOS_DIR}/${APP_NAME}"
 else
@@ -42,9 +44,18 @@ else
   fi
   echo "Bundling ${APP_BUNDLE}..."
   rm -rf "${APP_BUNDLE}"
-  mkdir -p "${MACOS_DIR}"
+  mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
   cp "${BINARY_PATH}" "${MACOS_DIR}/${APP_NAME}"
   chmod +x "${MACOS_DIR}/${APP_NAME}"
+fi
+
+if [[ ! -f "${ICON_SRC}" && -f "${ROOT_DIR}/scripts/generate_assets.swift" ]]; then
+  echo "Generating brand assets (AppIcon.icns)..."
+  swift "${ROOT_DIR}/scripts/generate_assets.swift"
+fi
+
+if [[ -f "${ICON_SRC}" ]]; then
+  cp "${ICON_SRC}" "${RESOURCES_DIR}/AppIcon.icns"
 fi
 
 cat > "${CONTENTS_DIR}/Info.plist" <<'PLIST'
@@ -58,6 +69,8 @@ cat > "${CONTENTS_DIR}/Info.plist" <<'PLIST'
     <string>CapsFlow</string>
     <key>CFBundleExecutable</key>
     <string>CapsFlow</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.bygo7.capsflow</string>
     <key>CFBundleInfoDictionaryVersion</key>

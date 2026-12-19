@@ -32,6 +32,14 @@ echo "Staging DMG contents..."
 cp -R "${APP_BUNDLE}" "${STAGING_DIR}/${APP_NAME}.app"
 ln -s /Applications "${STAGING_DIR}/Applications"
 
+ICON_SRC="${ROOT_DIR}/assets/AppIcon.icns"
+if [[ -f "${ICON_SRC}" ]]; then
+  cp "${ICON_SRC}" "${STAGING_DIR}/.VolumeIcon.icns"
+  if command -v SetFile >/dev/null 2>&1; then
+    SetFile -a C "${STAGING_DIR}" || true
+  fi
+fi
+
 echo "Creating ${DMG_PATH}..."
 rm -f "${DMG_PATH}"
 hdiutil create \
