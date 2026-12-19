@@ -109,6 +109,33 @@ public enum PromptPreset: String, Codable, CaseIterable, Identifiable, Sendable 
     }
 }
 
+/// Languages offered in onboarding and Settings. `code` is the ISO-639-1 code Whisper takes.
+public struct SpokenLanguage: Identifiable, Hashable, Sendable {
+    public let code: String
+    public let name: String
+    public let nativeName: String
+    public var id: String { code }
+
+    public static let all: [SpokenLanguage] = [
+        SpokenLanguage(code: "en", name: "English", nativeName: "English"),
+        SpokenLanguage(code: "ko", name: "Korean", nativeName: "한국어"),
+        SpokenLanguage(code: "ja", name: "Japanese", nativeName: "日本語"),
+        SpokenLanguage(code: "zh", name: "Chinese", nativeName: "中文"),
+        SpokenLanguage(code: "es", name: "Spanish", nativeName: "Español"),
+        SpokenLanguage(code: "fr", name: "French", nativeName: "Français"),
+        SpokenLanguage(code: "de", name: "German", nativeName: "Deutsch"),
+        SpokenLanguage(code: "pt", name: "Portuguese", nativeName: "Português"),
+        SpokenLanguage(code: "it", name: "Italian", nativeName: "Italiano"),
+        SpokenLanguage(code: "vi", name: "Vietnamese", nativeName: "Tiếng Việt"),
+        SpokenLanguage(code: "hi", name: "Hindi", nativeName: "हिन्दी"),
+        SpokenLanguage(code: "ru", name: "Russian", nativeName: "Русский")
+    ]
+
+    public static func named(_ code: String) -> SpokenLanguage? {
+        all.first { $0.code == code }
+    }
+}
+
 public struct AppConfig: Codable, Equatable, Sendable {
     public static let defaultWhisperModel = "whisper-large-v3-turbo"
     public static let defaultCleanupModel = "qwen/qwen3.8-27b"
@@ -129,6 +156,14 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var minimumRecordingDuration: Double
     public var pasteRestoreDelayMs: Int
     public var appendTrailingSpace: Bool
+    /// Languages the user speaks (ISO-639-1). One language is sent to Whisper as a hint;
+    /// several (or none) let Whisper detect the language on each recording.
+    public var languages: [String]
+    /// CoreAudio UID of the microphone to record from. Empty means the system default input.
+    public var inputDeviceUID: String
+    /// Show a gentle reminder to use voice on days with no dictation yet.
+    public var enableVoiceNudges: Bool
+    public var hasCompletedOnboarding: Bool
 
     public init(
         groqAPIKey: String = "",
@@ -144,7 +179,11 @@ public struct AppConfig: Codable, Equatable, Sendable {
         useICloudSync: Bool = false,
         minimumRecordingDuration: Double = AppConfig.defaultMinimumDuration,
         pasteRestoreDelayMs: Int = AppConfig.defaultPasteRestoreDelayMs,
-        appendTrailingSpace: Bool = true
+        appendTrailingSpace: Bool = true,
+        languages: [String] = [],
+        inputDeviceUID: String = "",
+        enableVoiceNudges: Bool = false,
+        hasCompletedOnboarding: Bool = false
     ) {
         self.groqAPIKey = groqAPIKey
         self.whisperModel = whisperModel
@@ -160,6 +199,10 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.minimumRecordingDuration = minimumRecordingDuration
         self.pasteRestoreDelayMs = pasteRestoreDelayMs
         self.appendTrailingSpace = appendTrailingSpace
+        self.languages = languages
+        self.inputDeviceUID = inputDeviceUID
+        self.enableVoiceNudges = enableVoiceNudges
+        self.hasCompletedOnboarding = hasCompletedOnboarding
     }
 
     enum CodingKeys: String, CodingKey {
@@ -177,6 +220,10 @@ public struct AppConfig: Codable, Equatable, Sendable {
         case minimumRecordingDuration
         case pasteRestoreDelayMs
         case appendTrailingSpace
+        case languages
+        case inputDeviceUID
+        case enableVoiceNudges
+        case hasCompletedOnboarding
     }
 
     public init(from decoder: Decoder) throws {
@@ -195,6 +242,21 @@ public struct AppConfig: Codable, Equatable, Sendable {
         minimumRecordingDuration = try container.decodeIfPresent(Double.self, forKey: .minimumRecordingDuration) ?? Self.defaultMinimumDuration
         pasteRestoreDelayMs = try container.decodeIfPresent(Int.self, forKey: .pasteRestoreDelayMs) ?? Self.defaultPasteRestoreDelayMs
         appendTrailingSpace = try container.decodeIfPresent(Bool.self, forKey: .appendTrailingSpace) ?? true
+        languages = try container.decodeIfPresent([String].self, forKey: .languages) ?? []
+        inputDeviceUID = try container.decodeIfPresent(String.self, forKey: .inputDeviceUID) ?? ""
+        enableVoiceNudges = try container.decodeIfPresent(Bool.self, forKey: .enableVoiceNudges) ?? false
+        // Configs written before this field existed belong to people who already set the app up.
+        hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding)
+            ?? !groqAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// The language hint for Whisper: the one chosen language, else the legacy `language`
+    /// field, else nil (auto-detect). Several chosen languages also mean auto-detect.
+    public var whisperLanguage: String? {
+        if languages.count == 1 { return languages[0] }
+        if languages.count > 1 { return nil }
+        let legacy = language.trimmingCharacters(in: .whitespacesAndNewlines)
+        return legacy.isEmpty ? nil : legacy
     }
 
     public func textForPaste(_ text: String) -> String {

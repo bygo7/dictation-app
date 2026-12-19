@@ -134,6 +134,11 @@ struct WrenBrandMark: View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
                 .fill(BrandPalette.ink)
+                // A faint edge keeps the tile visible on dark backgrounds; it disappears on light ones.
+                .overlay(
+                    RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: max(1, size * 0.012))
+                )
             WrenWShape()
                 .stroke(
                     BrandPalette.wrenOrange,
