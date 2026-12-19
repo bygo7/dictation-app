@@ -79,6 +79,36 @@ public enum HotkeyOption: String, Codable, CaseIterable, Identifiable, Sendable 
     }
 }
 
+public enum PromptPreset: String, Codable, CaseIterable, Identifiable, Sendable {
+    case clean
+    case bilingualEnKr
+    case coding
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .clean:
+            return "Clean"
+        case .bilingualEnKr:
+            return "Bilingual EN-KR"
+        case .coding:
+            return "Coding"
+        }
+    }
+
+    public var shortDescription: String {
+        switch self {
+        case .clean:
+            return "General dictation: fixes punctuation, removes fillers, and resolves self-corrections."
+        case .bilingualEnKr:
+            return "Korean + English code-switching: keeps English tech and product terms natural inside Korean sentences."
+        case .coding:
+            return "Optimized for Claude Code / Cursor: preserves identifiers, file paths, CLI flags, and camelCase/snake_case."
+        }
+    }
+}
+
 public struct AppConfig: Codable, Equatable, Sendable {
     public static let defaultWhisperModel = "whisper-large-v3-turbo"
     public static let defaultCleanupModel = "qwen/qwen3.8-27b"
@@ -90,6 +120,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var cleanupModel: String
     public var enableLLMCleanup: Bool
     public var language: String
+    public var promptPreset: PromptPreset
     public var customPrompt: String
     public var customVocabulary: [String]
     public var hotkey: HotkeyOption
@@ -104,6 +135,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         cleanupModel: String = AppConfig.defaultCleanupModel,
         enableLLMCleanup: Bool = true,
         language: String = "",
+        promptPreset: PromptPreset = .clean,
         customPrompt: String = "",
         customVocabulary: [String] = [],
         hotkey: HotkeyOption = .capsLock,
@@ -117,6 +149,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.cleanupModel = cleanupModel
         self.enableLLMCleanup = enableLLMCleanup
         self.language = language
+        self.promptPreset = promptPreset
         self.customPrompt = customPrompt
         self.customVocabulary = customVocabulary
         self.hotkey = hotkey
@@ -132,6 +165,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         case cleanupModel
         case enableLLMCleanup
         case language
+        case promptPreset
         case customPrompt
         case customVocabulary
         case hotkey
@@ -148,6 +182,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         cleanupModel = try container.decodeIfPresent(String.self, forKey: .cleanupModel) ?? Self.defaultCleanupModel
         enableLLMCleanup = try container.decodeIfPresent(Bool.self, forKey: .enableLLMCleanup) ?? true
         language = try container.decodeIfPresent(String.self, forKey: .language) ?? ""
+        promptPreset = try container.decodeIfPresent(PromptPreset.self, forKey: .promptPreset) ?? .clean
         customPrompt = try container.decodeIfPresent(String.self, forKey: .customPrompt) ?? ""
         customVocabulary = try container.decodeIfPresent([String].self, forKey: .customVocabulary) ?? []
         hotkey = try container.decodeIfPresent(HotkeyOption.self, forKey: .hotkey) ?? .capsLock

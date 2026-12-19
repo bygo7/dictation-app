@@ -73,10 +73,14 @@ struct SettingsView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
-        .frame(width: 540, height: 470)
+        .frame(width: 540, height: 510)
         .onAppear {
             syncFromCoordinator()
             coordinator.refreshPermissionsAndListener()
+        }
+        .onChange(of: coordinator.config) { _, newConfig in
+            draft = newConfig
+            vocabularyText = PromptBuilder.formatVocabulary(newConfig.customVocabulary)
         }
     }
 
@@ -168,25 +172,38 @@ struct SettingsView: View {
     }
 
     private var promptTab: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Picker("Prompt Mode Preset", selection: $draft.promptPreset) {
+                    ForEach(PromptPreset.allCases) { preset in
+                        Text(preset.displayName).tag(preset)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Text(draft.promptPreset.shortDescription)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("LLM Cleanup System Prompt")
+                    Text("Custom Cleanup System Prompt (Optional)")
                         .font(.headline)
                     Spacer()
-                    Button("Reset to Default") {
+                    Button("Use Preset Default") {
                         draft.customPrompt = ""
                     }
                     .controlSize(.small)
                 }
 
-                Text("Leave empty to use the built-in dictation cleanup prompt.")
+                Text("Leave empty to use the selected preset (\(draft.promptPreset.displayName)). Non-empty text overrides the preset.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
                 TextEditor(text: $draft.customPrompt)
                     .font(.system(.body, design: .monospaced))
-                    .frame(height: 155)
+                    .frame(height: 125)
                     .overlay(
                         RoundedRectangle(cornerRadius: 6)
                             .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
@@ -202,7 +219,7 @@ struct SettingsView: View {
 
                 TextEditor(text: $vocabularyText)
                     .font(.system(.body, design: .monospaced))
-                    .frame(height: 100)
+                    .frame(height: 95)
                     .overlay(
                         RoundedRectangle(cornerRadius: 6)
                             .stroke(Color.secondary.opacity(0.25), lineWidth: 1)

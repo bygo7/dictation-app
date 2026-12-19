@@ -106,6 +106,18 @@ public final class DictationCoordinator: ObservableObject {
         }
     }
 
+    public func setPromptPreset(_ preset: PromptPreset) {
+        var updated = config
+        updated.promptPreset = preset
+        if let err = saveConfig(updated) {
+            presentError(err)
+        }
+    }
+
+    public func verifyAPIKey(_ apiKey: String) async throws {
+        try await groqClient.verifyAPIKey(apiKey)
+    }
+
     public func copyLastTranscript() {
         guard !lastTranscript.isEmpty else { return }
         clipboardPaster.copyToClipboard(lastTranscript)
@@ -221,6 +233,7 @@ public final class DictationCoordinator: ObservableObject {
                 if currentConfig.enableLLMCleanup {
                     self.state = .processing(stage: "Cleaning up…")
                     let systemPrompt = PromptBuilder.buildCleanupSystemPrompt(
+                        preset: currentConfig.promptPreset,
                         customPrompt: currentConfig.customPrompt,
                         vocabulary: currentConfig.customVocabulary
                     )

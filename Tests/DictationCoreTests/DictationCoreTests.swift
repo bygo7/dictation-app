@@ -39,7 +39,7 @@ func chatJSON(_ text: String) -> String { "{\"choices\":[{\"message\":{\"content
 #if canImport(Testing)
 import Testing
 
-@Suite("DictationCore Tests")
+@Suite("DictationCore Tests", .serialized)
 struct DictationCoreTests {
     @Test("WAVEncoder generates valid 16kHz mono 16-bit PCM header and payload")
     func wavEncoderHeaderAndPayload() {
@@ -233,6 +233,66 @@ struct DictationCoreTests {
         let decoded = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
         #expect(decoded.appendTrailingSpace)
     }
+
+    @Test("PromptPreset defaults, persistence, and PromptBuilder preset prompts")
+    func promptPresetsAndBuilder() throws {
+        #expect(AppConfig().promptPreset == .clean)
+        #expect(PromptPreset.allCases == [.clean, .bilingualEnKr, .coding])
+
+        // Legacy config without promptPreset decodes to .clean
+        let legacyDecoded = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
+        #expect(legacyDecoded.promptPreset == .clean)
+
+        // Round-trip encoding/decoding for each preset
+        for preset in PromptPreset.allCases {
+            let encoded = try JSONEncoder().encode(AppConfig(promptPreset: preset))
+            let decoded = try JSONDecoder().decode(AppConfig.self, from: encoded)
+            #expect(decoded.promptPreset == preset)
+        }
+
+        // Preset-specific prompts when customPrompt is empty
+        let clean = PromptBuilder.buildCleanupSystemPrompt(preset: .clean, customPrompt: "", vocabulary: [])
+        let bilingual = PromptBuilder.buildCleanupSystemPrompt(preset: .bilingualEnKr, customPrompt: "", vocabulary: [])
+        let coding = PromptBuilder.buildCleanupSystemPrompt(preset: .coding, customPrompt: "", vocabulary: ["SwiftPM"])
+
+        #expect(clean == PromptBuilder.cleanSystemPrompt)
+        #expect(bilingual == PromptBuilder.bilingualEnKrSystemPrompt)
+        #expect(bilingual.contains("Korean"))
+        #expect(bilingual.contains("English"))
+        #expect(coding.hasPrefix(PromptBuilder.codingSystemPrompt))
+        #expect(coding.contains("camelCase"))
+        #expect(coding.contains("snake_case"))
+        #expect(coding.contains("SwiftPM"))
+
+        // Non-empty customPrompt overrides preset
+        let overridden = PromptBuilder.buildCleanupSystemPrompt(preset: .coding, customPrompt: "Custom override.", vocabulary: [])
+        #expect(overridden == "Custom override.")
+    }
+
+    @Test("GroqClient.verifyAPIKey validates against GET /openai/v1/models")
+    func verifyAPIKey() async throws {
+        var client = StubURLProtocol.makeClient { _ in (200, "{\"data\":[]}") }
+        try await client.verifyAPIKey("gsk_valid")
+        #expect(StubURLProtocol.requests.count == 1)
+        #expect(StubURLProtocol.requests[0].httpMethod == "GET")
+        #expect(StubURLProtocol.requests[0].url == GroqClient.modelsEndpoint)
+        #expect(StubURLProtocol.requests[0].value(forHTTPHeaderField: "Authorization") == "Bearer gsk_valid")
+
+        client = StubURLProtocol.makeClient { _ in (401, "{\"error\":{\"message\":\"Invalid API Key\"}}") }
+        do {
+            try await client.verifyAPIKey("gsk_bad")
+            Issue.record("Expected 401 error")
+        } catch GroqError.httpError(let status, _) {
+            #expect(status == 401)
+        }
+
+        do {
+            try await client.verifyAPIKey("   ")
+            Issue.record("Expected missingAPIKey error")
+        } catch GroqError.missingAPIKey {
+            // expected
+        }
+    }
 }
 
 #elseif canImport(XCTest)
@@ -331,6 +391,28 @@ final class DictationCoreXCTests: XCTestCase {
         XCTAssertEqual(AppConfig().textForPaste("a"), "a ")
         XCTAssertEqual(AppConfig().textForPaste(""), "")
         XCTAssertEqual(AppConfig(appendTrailingSpace: false).textForPaste("a"), "a")
+    }
+
+    func testPromptPresetsAndVerifyAPIKey() async throws {
+        XCTAssertEqual(AppConfig().promptPreset, .clean)
+        XCTAssertEqual(PromptPreset.allCases, [.clean, .bilingualEnKr, .coding])
+
+        let legacyDecoded = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
+        XCTAssertEqual(legacyDecoded.promptPreset, .clean)
+
+        let bilingual = PromptBuilder.buildCleanupSystemPrompt(preset: .bilingualEnKr, customPrompt: "", vocabulary: [])
+        XCTAssertEqual(bilingual, PromptBuilder.bilingualEnKrSystemPrompt)
+
+        let coding = PromptBuilder.buildCleanupSystemPrompt(preset: .coding, customPrompt: "", vocabulary: ["SwiftPM"])
+        XCTAssertTrue(coding.hasPrefix(PromptBuilder.codingSystemPrompt))
+        XCTAssertTrue(coding.contains("SwiftPM"))
+
+        let overridden = PromptBuilder.buildCleanupSystemPrompt(preset: .coding, customPrompt: "Custom.", vocabulary: [])
+        XCTAssertEqual(overridden, "Custom.")
+
+        let client = StubURLProtocol.makeClient { _ in (200, "{\"data\":[]}") }
+        try await client.verifyAPIKey("gsk_valid")
+        XCTAssertEqual(StubURLProtocol.requests.first?.url, GroqClient.modelsEndpoint)
     }
 }
 #endif

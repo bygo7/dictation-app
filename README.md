@@ -1,45 +1,74 @@
 # Dictation App
 
-Lightweight, native macOS menu-bar AI dictation app built with SwiftPM (zero third-party dependencies). Designed for low memory overhead on both **Intel (x86_64) iMac** and **Apple Silicon (arm64) M1 MacBook Air 8GB** running macOS 14+.
+**The $0/mo open-source Wispr Flow alternative for macOS.**
 
-Hold a modifier key (default: **Caps Lock ⇪**, with **Right Option ⌥**, **Fn/Globe**, etc. selectable in Settings), speak naturally, release — your speech is transcribed via Groq Whisper (`whisper-large-v3-turbo`), optionally cleaned up with Llama (`llama-3.1-8b-instant`), and safely pasted into your active app while preserving your clipboard.
+Native Swift menu-bar dictation with **zero third-party dependencies**, built to run effortlessly on both **Apple Silicon (M1 8GB)** and **Intel Macs** (macOS 14+). Hold **Caps Lock ⇪**, speak naturally, release — your voice is transcribed with Groq Whisper, cleaned up with an LLM, and pasted right into your cursor without clobbering your clipboard.
 
-## Features
+<!-- Demo GIF Slot: drop your recorded demo at docs/demo.gif -->
+![Dictation App Demo](docs/demo.gif)
 
-- **Menu Bar Native (`LSUIElement`)**: No Dock icon; live SF Symbol states for Idle, Recording, Processing, and Error.
-- **Non-Activating Floating Pill**: Compact `NSPanel` overlay with live audio level bars that never steals focus from your active app.
-- **Global Hold-to-Talk Hotkey (`CGEventTap`)**: Configurable modifier key (Caps Lock default, Right Option, Fn/Globe, Left Option, Right Command, Right Control). Caps Lock events are suppressed and its lock state is automatically cleared on release so typing stays lowercase. Accidental taps shorter than `0.25s` are ignored.
-- **16kHz Mono PCM Audio Capture (`AVAudioEngine`)**: Converts hardware input on the fly to 16kHz mono 16-bit PCM WAV in memory.
-- **Groq Cloud-First Pipeline**:
-  1. `POST /openai/v1/audio/transcriptions` (`whisper-large-v3-turbo`) with optional language & custom vocabulary hints.
-  2. Toggleable `POST /openai/v1/chat/completions` (`llama-3.1-8b-instant`) to fix punctuation, strip filler words (`um`, `uh`), resolve self-corrections, and preserve technical terms.
-- **Clipboard-Safe Paste**: Backs up existing `NSPasteboard` items, injects cleaned text, simulates `Cmd+V`, and restores your original clipboard ~150ms later.
-- **Portable JSON Config + Optional iCloud Sync**: Saved to `~/.config/dictation-app/config.json` (`0600` permissions), with `GROQ_API_KEY` env var fallback and optional iCloud Drive sync.
+---
 
-## Requirements
+## Why Dictation App?
 
+- **$0/mo BYOK (Bring Your Own Key):** Connects directly to [Groq](https://console.groq.com/keys) (generous free tier). No subscriptions, no Electron bloat, no proxy servers.
+- **60-Second Onboarding Wizard:** Guided first-launch setup — get a free Groq key, verify it with one click, grant the 3 macOS permissions with live status checks, and test dictation immediately.
+- **3 Built-in Prompt Mode Presets:** Switch anytime from the menu bar or Settings:
+  - **Clean** — Everyday dictation: fixes punctuation, strips filler words (`um`, `uh`), and resolves self-corrections.
+  - **Bilingual EN-KR** — Natural Korean + English code-switching that keeps English tech/product terms intact inside Korean sentences.
+  - **Coding** — Built for talking to Claude Code, Cursor, and terminals: preserves `camelCase`, `snake_case`, file paths, and CLI flags (`--universal`, `-rf`).
+- **Caps Lock Hold-to-Talk (`CGEventTap`):** Hold Caps Lock (or Right Option ⌥, Fn/Globe, Left Option, Right Command, Right Control) from any app. Caps Lock state is automatically cleared on release so typing stays lowercase.
+- **Automatic 429 & Cleanup Fallback Chain:** If `whisper-large-v3-turbo` hits a rate limit, automatically retries with `whisper-large-v3`. If the primary cleanup model (`qwen/qwen3.8-27b`) fails, falls back to `openai/gpt-oss-20b`, then raw transcript — dictation never drops your words.
+- **Clipboard-Safe Paste:** Saves your clipboard, pastes cleaned text via `Cmd+V`, and restores your original clipboard ~150ms later.
+- **Tiny & Native:** Pure Swift + AppKit/SwiftUI (`LSUIElement` menu-bar app) with a non-activating floating audio pill and optional iCloud Drive config sync.
+
+---
+
+## Quick Install (DMG)
+
+1. Download **`DictationApp.dmg`** from [GitHub Releases](../../releases/latest).
+2. Open the `.dmg` and drag **Dictation App** into **Applications**.
+3. Launch **Dictation App** — the **60-Second Setup Wizard** will walk you through adding your free Groq API key and macOS permissions.
+
+> **macOS Gatekeeper Note (Unsigned Open-Source Build):**
+> Because this open-source release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, macOS may show *"DictationApp cannot be opened"* or *"unidentified developer"* on first launch.
+>
+> **Fix (pick either):**
+> - **Terminal:** `xattr -cr /Applications/DictationApp.app` then open the app normally, **or**
+> - **Finder:** Right-click `DictationApp.app` → **Open** → **Open** (or allow it in **System Settings → Privacy & Security**).
+
+---
+
+## Build From Source
+
+### Requirements
 - macOS 14.0+ (Sonoma / Sequoia)
-- Swift 5.10+ / Xcode Command Line Tools
-- A [Groq API key](https://console.groq.com/keys)
+- Swift 5.10+ / Xcode Command Line Tools (`xcode-select --install`)
+- A free [Groq API key](https://console.groq.com/keys)
 
-## Build & Run
-
-### Option 1: Build `.app` bundle (recommended)
+### Build `.app` Bundle
 
 ```bash
 ./scripts/build_app.sh
 open dist/DictationApp.app
 ```
 
-To build a universal binary (`arm64` + `x86_64`) for sharing between Intel and Apple Silicon Macs:
+Build a Universal binary (`arm64` + `x86_64`):
 
 ```bash
 ./scripts/build_app.sh --universal
 ```
 
-You can also move `dist/DictationApp.app` into `/Applications`.
+### Package `.dmg` for Release
 
-### Option 2: Run directly with SwiftPM (development)
+```bash
+./scripts/package_dmg.sh            # current arch
+./scripts/package_dmg.sh --universal # universal arm64 + x86_64
+```
+
+Produces `dist/DictationApp.dmg` (with `/Applications` symlink) and prints its `SHA256` checksum for GitHub Releases / Homebrew Cask.
+
+### Run Directly via SwiftPM (Development)
 
 ```bash
 export GROQ_API_KEY="gsk_your_key_here"
@@ -52,37 +81,33 @@ swift run DictationApp
 swift test
 ```
 
-## Permissions Setup
+---
 
-On first launch, Dictation App opens **Settings → Permissions** if any macOS permission is missing. Grant all three in **System Settings → Privacy & Security**:
+## Permissions
 
-1. **Microphone**: Required to record audio via `AVAudioEngine`.
-2. **Input Monitoring**: Required for `CGEventTap` to detect the global hold-to-talk modifier key from any app.
-3. **Accessibility**: Required to simulate `Cmd+V` into the active app.
+Dictation App requires three macOS permissions (guided in the Setup Wizard and **Settings → Permissions**):
 
-> **Caps Lock Note:** Hold-to-talk with Caps Lock works best when macOS **System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys** keeps Caps Lock set to its default (**Caps Lock**). If you remap Caps Lock to another key (e.g. Escape or Control), select Right Option or Fn/Globe in **Settings → General**.
+1. **Microphone** — Captures 16kHz mono PCM audio while holding your hotkey.
+2. **Input Monitoring** — Detects your global hold-to-talk modifier key across apps.
+3. **Accessibility** — Pastes cleaned text into your active app via `Cmd+V`.
 
-> **Tip:** If you rebuild `dist/DictationApp.app` with an ad-hoc signature, macOS may require toggling Accessibility / Input Monitoring off and back on (or removing and re-adding `DictationApp.app` in System Settings), then clicking **Refresh Status** or relaunching the app.
+> **Caps Lock Tip:** Works best when **System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys** keeps Caps Lock set to **Caps Lock**. If you remap Caps Lock to Escape or Control, pick **Right Option ⌥** or **Fn / Globe** in Settings.
+
+---
 
 ## Configuration
 
-Settings are stored at:
+Stored locally at `~/.config/dictation-app/config.json` (`0600` permissions), with automatic `GROQ_API_KEY` environment variable fallback and optional iCloud Drive sync (`~/Library/Mobile Documents/com~apple~CloudDocs/DictationApp/config.json`).
 
-```text
-~/.config/dictation-app/config.json
-```
-
-When **Sync config via iCloud Drive** is enabled in Settings, the configuration also syncs to:
-
-```text
-~/Library/Mobile Documents/com~apple~CloudDocs/DictationApp/config.json
-```
-
-If `groqAPIKey` is left empty in `config.json`, the app automatically falls back to the `GROQ_API_KEY` environment variable.
+---
 
 ## Architecture
 
 - `Sources/DictationCore/` — Core library (`ConfigStore`, `PromptBuilder`, `WAVEncoder`, `AudioRecorder`, `HotkeyListener`, `GroqClient`, `PermissionsManager`, `ClipboardPaster`, `DictationCoordinator`).
-- `Sources/DictationApp/` — AppKit/SwiftUI menu bar lifecycle (`AppDelegate`, `RecordingIndicatorPanel`, `SettingsView`, `SettingsWindowController`).
-- `Tests/DictationCoreTests/` — Fast unit tests for WAV encoding, config persistence/env fallback/iCloud sync, and prompt/vocabulary formatting.
-- `scripts/build_app.sh` — Release build and `.app` bundle packager.
+- `Sources/DictationApp/` — Native menu-bar app (`AppDelegate`, `OnboardingView`, `RecordingIndicatorPanel`, `SettingsView`, `SettingsWindowController`).
+- `Tests/DictationCoreTests/` — Fast unit tests for WAV encoding, config/presets, prompt builder, hotkey listener, and Groq client fallbacks.
+- `scripts/` — `build_app.sh` (`.app` bundle) and `package_dmg.sh` (`.dmg` + SHA256).
+
+## License
+
+[MIT](LICENSE)

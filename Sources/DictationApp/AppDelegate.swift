@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusMenu: NSMenu!
     private var indicatorController: FloatingIndicatorController!
     private var settingsController: SettingsWindowController!
+    private var onboardingController: OnboardingWindowController!
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -17,16 +18,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         indicatorController = FloatingIndicatorController(coordinator: coordinator)
         settingsController = SettingsWindowController(coordinator: coordinator)
+        onboardingController = OnboardingWindowController(coordinator: coordinator)
 
         setupStatusItem()
         bindCoordinator()
 
         coordinator.start()
 
-        if !coordinator.permissions.allGranted {
-            settingsController.show(tab: .permissions)
-        } else if coordinator.effectiveAPIKey == nil {
-            settingsController.show(tab: .general)
+        if coordinator.effectiveAPIKey == nil || !coordinator.permissions.allGranted {
+            onboardingController.show()
         }
     }
 
@@ -137,6 +137,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
 
+        let modeItem = NSMenuItem(
+            title: "Mode: \(coordinator.config.promptPreset.displayName)",
+            action: nil,
+            keyEquivalent: ""
+        )
+        let modeSubmenu = NSMenu()
+        for preset in PromptPreset.allCases {
+            let presetItem = NSMenuItem(
+                title: preset.displayName,
+                action: #selector(selectPromptPreset(_:)),
+                keyEquivalent: ""
+            )
+            presetItem.target = self
+            presetItem.representedObject = preset.rawValue
+            presetItem.state = coordinator.config.promptPreset == preset ? .on : .off
+            modeSubmenu.addItem(presetItem)
+        }
+        modeItem.submenu = modeSubmenu
+        menu.addItem(modeItem)
+
         let cleanupItem = NSMenuItem(
             title: "LLM Cleanup (\(coordinator.config.cleanupModel))",
             action: #selector(toggleCleanup),
@@ -145,6 +165,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cleanupItem.target = self
         cleanupItem.state = coordinator.config.enableLLMCleanup ? .on : .off
         menu.addItem(cleanupItem)
+
+        let setupWizardItem = NSMenuItem(
+            title: "Setup Wizard…",
+            action: #selector(openOnboarding),
+            keyEquivalent: ""
+        )
+        setupWizardItem.target = self
+        menu.addItem(setupWizardItem)
 
         let permissionsTitle = coordinator.permissions.allGranted
             ? "Permissions (All Granted)"
@@ -180,8 +208,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         coordinator.copyLastTranscript()
     }
 
+    @objc private func selectPromptPreset(_ sender: NSMenuItem) {
+        guard let rawValue = sender.representedObject as? String,
+              let preset = PromptPreset(rawValue: rawValue) else {
+            return
+        }
+        coordinator.setPromptPreset(preset)
+    }
+
     @objc private func toggleCleanup() {
         coordinator.toggleLLMCleanup()
+    }
+
+    @objc private func openOnboarding() {
+        onboardingController.show()
     }
 
     @objc private func openPermissions() {

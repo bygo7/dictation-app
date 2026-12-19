@@ -30,6 +30,7 @@ public enum GroqError: LocalizedError, Sendable {
 }
 
 public final class GroqClient: Sendable {
+    public static let modelsEndpoint = URL(string: "https://api.groq.com/openai/v1/models")!
     public static let transcriptionsEndpoint = URL(string: "https://api.groq.com/openai/v1/audio/transcriptions")!
     public static let chatCompletionsEndpoint = URL(string: "https://api.groq.com/openai/v1/chat/completions")!
 
@@ -47,6 +48,21 @@ public final class GroqClient: Sendable {
             config.timeoutIntervalForResource = 60
             self.session = URLSession(configuration: config)
         }
+    }
+
+    /// Verifies a Groq API key against `GET /openai/v1/models`.
+    public func verifyAPIKey(_ apiKey: String) async throws {
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw GroqError.missingAPIKey
+        }
+
+        var request = URLRequest(url: Self.modelsEndpoint)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(trimmedKey)", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await session.data(for: request)
+        try validateHTTPResponse(response, data: data)
     }
 
     /// Transcribes audio; on HTTP 429 retries once with `whisper-large-v3` (if different).
