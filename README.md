@@ -1,19 +1,21 @@
 <p align="center">
-  <img src="assets/hero-banner.png" alt="CapsFlow — Hold Caps Lock. Words flow." width="100%" />
+  <img src="assets/hero-banner.png" alt="Wren: Hold Caps Lock. Talk. Wren types." width="100%" />
 </p>
 
-# CapsFlow
+# Wren
 
-**Hold Caps Lock. Words flow.** — The $0/mo open-source Wispr Flow alternative for macOS.
+> Formerly **CapsFlow**. Version 1.1.0 renamed the app; your settings move over by themselves.
+
+**Hold Caps Lock. Talk. Wren types.** The $0/mo open-source Wispr Flow alternative for macOS.
 
 Native Swift menu-bar AI dictation with **zero third-party dependencies** and **0 MB local model RAM**, built as a Universal binary for both **Apple Silicon** and **Intel Macs** (macOS 14+). **Hold Caps Lock ⇪** for quick dictation or **double-tap Caps Lock ⇪** for Hands-Free mode — your voice is transcribed with Groq Whisper, cleaned up with an LLM, and pasted straight into your cursor without clobbering your clipboard.
 
 <!-- Demo GIF Slot: drop your recorded demo at docs/demo.gif -->
-![CapsFlow Demo](docs/demo.gif)
+![Wren Demo](docs/demo.gif)
 
 ---
 
-## Why CapsFlow?
+## Why Wren?
 
 - **$0/mo BYOK (Bring Your Own Key):** Connects directly to [Groq](https://console.groq.com/keys) (generous free tier). No subscriptions, no Electron bloat, 0 MB local model RAM.
 - **Hold-to-Talk & Double-Tap Hands-Free Mode:**
@@ -33,16 +35,16 @@ Native Swift menu-bar AI dictation with **zero third-party dependencies** and **
 
 ## Quick Install (DMG)
 
-1. Download **`CapsFlow.dmg`** from [GitHub Releases](../../releases/latest).
-2. Open the `.dmg` and drag **CapsFlow** into **Applications**.
-3. Launch **CapsFlow** — the **60-Second Setup Wizard** will walk you through adding your free Groq API key and macOS permissions.
+1. Download **`Wren.dmg`** from [GitHub Releases](../../releases/latest).
+2. Open the `.dmg` and drag **Wren** into **Applications**.
+3. Launch **Wren** — the **60-Second Setup Wizard** will walk you through adding your free Groq API key and macOS permissions.
 
 > **macOS Gatekeeper Note (Unsigned Open-Source Build):**
-> Because this open-source release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, macOS may show *"CapsFlow cannot be opened"* or *"unidentified developer"* on first launch.
+> Because this open-source release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, macOS may show *"Wren cannot be opened"* or *"unidentified developer"* on first launch.
 >
 > **Fix (pick either):**
-> - **Terminal:** `xattr -cr /Applications/CapsFlow.app` then open the app normally, **or**
-> - **Finder:** Right-click `CapsFlow.app` → **Open** → **Open** (or allow it in **System Settings → Privacy & Security**).
+> - **Terminal:** `xattr -cr /Applications/Wren.app` then open the app normally, **or**
+> - **Finder:** Right-click `Wren.app` → **Open** → **Open** (or allow it in **System Settings → Privacy & Security**).
 
 ---
 
@@ -58,7 +60,7 @@ Native Swift menu-bar AI dictation with **zero third-party dependencies** and **
 ```bash
 ./scripts/build_app.sh              # current arch
 ./scripts/build_app.sh --universal  # universal arm64 + x86_64
-open dist/CapsFlow.app
+open dist/Wren.app
 ```
 
 ### Package `.dmg` for Release
@@ -67,7 +69,7 @@ open dist/CapsFlow.app
 ./scripts/package_dmg.sh            # builds universal arm64 + x86_64 by default
 ```
 
-Produces `dist/CapsFlow.dmg` (with `/Applications` symlink) and prints its `SHA256` checksum for GitHub Releases / Homebrew Cask.
+Produces `dist/Wren.dmg` (with `/Applications` symlink) and prints its `SHA256` checksum for GitHub Releases / Homebrew Cask.
 
 ### Run Directly via SwiftPM (Development)
 
@@ -86,7 +88,7 @@ swift test
 
 ## Permissions
 
-CapsFlow requires three macOS permissions (guided in the Setup Wizard and **Settings → Permissions**):
+Wren requires three macOS permissions (guided in the Setup Wizard and **Settings → Permissions**):
 
 1. **Microphone** — Captures 16kHz mono PCM audio while dictating.
 2. **Input Monitoring** — Detects your global hotkey (hold-to-talk, double-tap Hands-Free, and Esc cancel) across apps.
@@ -98,7 +100,7 @@ CapsFlow requires three macOS permissions (guided in the Setup Wizard and **Sett
 
 ## Configuration
 
-Stored locally at `~/.config/capsflow/config.json` (`0600` permissions), with automatic migration from legacy `~/.config/dictation-app/config.json`, `GROQ_API_KEY` environment variable fallback, and optional iCloud Drive sync (`~/Library/Mobile Documents/com~apple~CloudDocs/CapsFlow/config.json`).
+Stored locally at `~/.config/wren/config.json` (`0600` permissions), with automatic migration from the CapsFlow location `~/.config/capsflow/config.json` and the older `~/.config/dictation-app/config.json`, `GROQ_API_KEY` environment variable fallback, and optional iCloud Drive sync (`~/Library/Mobile Documents/com~apple~CloudDocs/Wren/config.json`, which falls back to the CapsFlow folder on first launch).
 
 ---
 

@@ -58,13 +58,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let description: String
         switch state {
         case .idle:
-            description = "CapsFlow — Ready"
+            description = "Wren — Ready"
         case .recording(let handsFree):
-            description = handsFree ? "CapsFlow — Hands-Free Recording" : "CapsFlow — Listening"
+            description = handsFree ? "Wren — Hands-Free Recording" : "Wren — Listening"
         case .processing(let stage):
-            description = "CapsFlow — \(stage)"
+            description = "Wren — \(stage)"
         case .error:
-            description = "CapsFlow — Error"
+            description = "Wren — Error"
         }
 
         let icon = MenuBarIconRenderer.image(for: state)
@@ -204,7 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(
-            title: "Quit CapsFlow",
+            title: "Quit Wren",
             action: #selector(quitApp),
             keyEquivalent: "q"
         )

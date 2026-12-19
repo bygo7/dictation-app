@@ -5,6 +5,10 @@ import SwiftUI
 // MARK: - Brand Palette
 
 enum BrandPalette {
+    // Wren brand (app icon, brand mark, menu bar)
+    static let ink = Color(red: 30 / 255, green: 26 / 255, blue: 23 / 255)          // #1E1A17
+    static let wrenOrange = Color(red: 255 / 255, green: 122 / 255, blue: 69 / 255) // #FF7A45
+
     static let obsidian = Color(red: 11 / 255, green: 13 / 255, blue: 20 / 255)
     static let obsidianSurface = Color(red: 13 / 255, green: 15 / 255, blue: 23 / 255)
     static let obsidianElevated = Color(red: 22 / 255, green: 27 / 255, blue: 46 / 255)
@@ -94,92 +98,50 @@ extension PromptPreset {
     }
 }
 
+// MARK: - Wren "W" Geometry
+
+/// The Wren mark: one rounded stroke that draws a W and reads as a sound wave.
+enum WrenMark {
+    /// Icon points in a 96-unit square, origin top-left, y down.
+    static let iconPoints: [CGPoint] = [
+        CGPoint(x: 20, y: 34), CGPoint(x: 33, y: 64), CGPoint(x: 48, y: 42),
+        CGPoint(x: 63, y: 64), CGPoint(x: 76, y: 34)
+    ]
+    /// Menu bar glyph points in a 100-unit square, origin top-left, y down. Wider, so it reads at 18 pt.
+    static let glyphPoints: [CGPoint] = [
+        CGPoint(x: 14, y: 30), CGPoint(x: 32, y: 72), CGPoint(x: 50, y: 46),
+        CGPoint(x: 68, y: 72), CGPoint(x: 86, y: 30)
+    ]
+}
+
+struct WrenWShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for (i, p) in WrenMark.iconPoints.enumerated() {
+            let point = CGPoint(x: rect.minX + p.x / 96 * rect.width, y: rect.minY + p.y / 96 * rect.height)
+            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        return path
+    }
+}
+
 // MARK: - SwiftUI Brand Mark (Onboarding & Settings Hero)
 
-struct CapsFlowBrandMark: View {
+struct WrenBrandMark: View {
     var size: CGFloat = 48
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-                .fill(
-                    RadialGradient(
-                        colors: [BrandPalette.obsidianElevated, BrandPalette.obsidian],
-                        center: UnitPoint(x: 0.34, y: 0.28),
-                        startRadius: size * 0.05,
-                        endRadius: size * 0.85
-                    )
+            RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+                .fill(BrandPalette.ink)
+            WrenWShape()
+                .stroke(
+                    BrandPalette.wrenOrange,
+                    // A thicker stroke at small sizes keeps the W legible.
+                    style: StrokeStyle(lineWidth: size * (size < 40 ? 0.125 : 0.104), lineCap: .round, lineJoin: .round)
                 )
-                .overlay(
-                    RadialGradient(
-                        colors: [BrandPalette.indigo.opacity(0.32), BrandPalette.cyan.opacity(0.10), .clear],
-                        center: UnitPoint(x: 0.75, y: 0.5),
-                        startRadius: 1,
-                        endRadius: size * 0.55
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.28), BrandPalette.violet.opacity(0.22), Color.white.opacity(0.06)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: max(1, size * 0.025)
-                        )
-                )
-
-            HStack(spacing: size * 0.075) {
-                // Tactile keycap
-                ZStack {
-                    RoundedRectangle(cornerRadius: size * 0.11, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(red: 46 / 255, green: 54 / 255, blue: 82 / 255), Color(red: 22 / 255, green: 26 / 255, blue: 42 / 255)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: size * 0.11, style: .continuous)
-                                .strokeBorder(
-                                    LinearGradient(
-                                        colors: [Color.white.opacity(0.32), BrandPalette.indigo.opacity(0.85)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    lineWidth: max(0.9, size * 0.022)
-                                )
-                        )
-
-                    Image(systemName: "capslock.fill")
-                        .font(.system(size: size * 0.21, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.95))
-                }
-                .frame(width: size * 0.44, height: size * 0.44)
-                .shadow(color: .black.opacity(0.45), radius: size * 0.06, y: size * 0.03)
-
-                // 3 Glowing Wave Bars
-                HStack(spacing: size * 0.045) {
-                    Capsule()
-                        .fill(BrandPalette.indigo)
-                        .frame(width: size * 0.068, height: size * 0.28)
-                        .shadow(color: BrandPalette.indigo.opacity(0.65), radius: size * 0.06)
-                    Capsule()
-                        .fill(BrandPalette.violet)
-                        .frame(width: size * 0.068, height: size * 0.46)
-                        .shadow(color: BrandPalette.violet.opacity(0.7), radius: size * 0.06)
-                    Capsule()
-                        .fill(BrandPalette.cyan)
-                        .frame(width: size * 0.068, height: size * 0.32)
-                        .shadow(color: BrandPalette.cyan.opacity(0.7), radius: size * 0.06)
-                }
-            }
         }
         .frame(width: size, height: size)
-        .shadow(color: BrandPalette.indigo.opacity(0.28), radius: size * 0.18, y: size * 0.06)
     }
 }
 
@@ -205,98 +167,43 @@ enum MenuBarIconRenderer {
     }
 
     private static func drawMark(in rect: NSRect, state: DictationState) {
-        let primaryColor: NSColor
-        let barColors: [NSColor]
-        let badgeColor: NSColor?
+        let orange = NSColor(srgbRed: 255 / 255, green: 122 / 255, blue: 69 / 255, alpha: 1)
+        let amber = NSColor(srgbRed: 245 / 255, green: 158 / 255, blue: 11 / 255, alpha: 1)
+        let coral = NSColor(srgbRed: 244 / 255, green: 63 / 255, blue: 94 / 255, alpha: 1)
 
+        let strokeColor: NSColor
+        let badgeColor: NSColor?
         switch state {
         case .idle:
-            primaryColor = .black
-            barColors = [.black, .black, .black]
+            strokeColor = .black
             badgeColor = nil
         case .recording(let handsFree):
-            primaryColor = .labelColor
-            if handsFree {
-                barColors = [
-                    NSColor(srgbRed: 245 / 255, green: 158 / 255, blue: 11 / 255, alpha: 1),
-                    NSColor(srgbRed: 244 / 255, green: 63 / 255, blue: 94 / 255, alpha: 1),
-                    NSColor(srgbRed: 251 / 255, green: 113 / 255, blue: 133 / 255, alpha: 1)
-                ]
-                badgeColor = NSColor(srgbRed: 245 / 255, green: 158 / 255, blue: 11 / 255, alpha: 1)
-            } else {
-                barColors = [
-                    NSColor(srgbRed: 99 / 255, green: 102 / 255, blue: 241 / 255, alpha: 1),
-                    NSColor(srgbRed: 139 / 255, green: 92 / 255, blue: 246 / 255, alpha: 1),
-                    NSColor(srgbRed: 34 / 255, green: 211 / 255, blue: 238 / 255, alpha: 1)
-                ]
-                badgeColor = NSColor(srgbRed: 244 / 255, green: 63 / 255, blue: 94 / 255, alpha: 1)
-            }
+            strokeColor = handsFree ? amber : orange
+            badgeColor = coral
         case .processing:
-            primaryColor = .labelColor
-            barColors = [
-                NSColor(srgbRed: 99 / 255, green: 102 / 255, blue: 241 / 255, alpha: 1),
-                NSColor(srgbRed: 139 / 255, green: 92 / 255, blue: 246 / 255, alpha: 1),
-                NSColor(srgbRed: 192 / 255, green: 132 / 255, blue: 252 / 255, alpha: 1)
-            ]
+            strokeColor = orange.withAlphaComponent(0.55)
             badgeColor = nil
         case .error:
-            primaryColor = NSColor(srgbRed: 245 / 255, green: 158 / 255, blue: 11 / 255, alpha: 1)
-            barColors = [primaryColor, primaryColor, primaryColor]
-            badgeColor = NSColor(srgbRed: 244 / 255, green: 63 / 255, blue: 94 / 255, alpha: 1)
+            strokeColor = amber
+            badgeColor = coral
         }
 
-        // Left: Crisp keycap frame (9.5 x 10.5 pt)
-        let keycapRect = NSRect(x: 1.0, y: 3.75, width: 9.2, height: 10.5)
-        let keycapPath = NSBezierPath(roundedRect: keycapRect, xRadius: 2.4, yRadius: 2.4)
-        keycapPath.lineWidth = 1.35
-        primaryColor.setStroke()
-        keycapPath.stroke()
-
-        // Inner Caps Lock arrow (⇪)
-        let cx = keycapRect.midX
-        let arrow = NSBezierPath()
-        arrow.move(to: NSPoint(x: cx, y: keycapRect.maxY - 2.1))
-        arrow.line(to: NSPoint(x: cx + 2.7, y: keycapRect.midY + 0.1))
-        arrow.line(to: NSPoint(x: cx + 1.25, y: keycapRect.midY + 0.1))
-        arrow.line(to: NSPoint(x: cx + 1.25, y: keycapRect.minY + 3.7))
-        arrow.line(to: NSPoint(x: cx - 1.25, y: keycapRect.minY + 3.7))
-        arrow.line(to: NSPoint(x: cx - 1.25, y: keycapRect.midY + 0.1))
-        arrow.line(to: NSPoint(x: cx - 2.7, y: keycapRect.midY + 0.1))
-        arrow.close()
-        primaryColor.setFill()
-        arrow.fill()
-
-        // Base bar of ⇪
-        let baseBar = NSBezierPath(
-            roundedRect: NSRect(x: cx - 1.5, y: keycapRect.minY + 1.9, width: 3.0, height: 1.05),
-            xRadius: 0.45,
-            yRadius: 0.45
-        )
-        baseBar.fill()
-
-        // Right: 3 Audio Wave Bars
-        let barHeights: [CGFloat] = [5.4, 9.6, 6.4]
-        let barWidth: CGFloat = 1.6
-        let startX: CGFloat = 11.7
-        let gap: CGFloat = 0.95
-
-        for idx in 0..<3 {
-            let bh = barHeights[idx]
-            let bx = startX + CGFloat(idx) * (barWidth + gap)
-            let by = rect.midY - (bh / 2.0)
-            let barPath = NSBezierPath(
-                roundedRect: NSRect(x: bx, y: by, width: barWidth, height: bh),
-                xRadius: barWidth / 2.0,
-                yRadius: barWidth / 2.0
-            )
-            barColors[idx].setFill()
-            barPath.fill()
+        // The W, mapped from its 100-unit square (y down) to this 18 pt rect (y up).
+        let scale = rect.width / 100
+        let path = NSBezierPath()
+        for (i, p) in WrenMark.glyphPoints.enumerated() {
+            let point = NSPoint(x: rect.minX + p.x * scale, y: rect.maxY - p.y * scale)
+            if i == 0 { path.move(to: point) } else { path.line(to: point) }
         }
+        path.lineWidth = 2.5
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        strokeColor.setStroke()
+        path.stroke()
 
-        // Optional status dot badge in upper-right corner during active/error states
+        // Status dot above the W's middle peak while recording or after an error.
         if let badgeColor {
-            let dotRect = NSRect(x: 13.6, y: 13.0, width: 3.6, height: 3.6)
-            let dot = NSBezierPath(ovalIn: dotRect)
+            let dot = NSBezierPath(ovalIn: NSRect(x: rect.midX - 1.7, y: 13.2, width: 3.4, height: 3.4))
             badgeColor.setFill()
             dot.fill()
         }

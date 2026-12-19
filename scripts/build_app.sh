@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="CapsFlow"
+APP_NAME="Wren"
 EXEC_TARGET="DictationApp"
 DIST_DIR="${ROOT_DIR}/dist"
 APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
@@ -66,21 +66,21 @@ cat > "${CONTENTS_DIR}/Info.plist" <<'PLIST'
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>CapsFlow</string>
+    <string>Wren</string>
     <key>CFBundleExecutable</key>
-    <string>CapsFlow</string>
+    <string>Wren</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
-    <string>com.bygo7.capsflow</string>
+    <string>com.bygo7.wren</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>CapsFlow</string>
+    <string>Wren</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.1.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
@@ -90,7 +90,7 @@ cat > "${CONTENTS_DIR}/Info.plist" <<'PLIST'
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>CapsFlow needs microphone access to record your voice while dictating.</string>
+    <string>Wren needs microphone access to record your voice while dictating.</string>
 </dict>
 </plist>
 PLIST

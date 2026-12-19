@@ -71,14 +71,14 @@ struct DictationCoreTests {
     @Test("ConfigStore persists config, syncs to iCloud path, and resolves GROQ_API_KEY fallback")
     func configStoreRoundTripAndEnvFallback() throws {
         let tempRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("capsflow-tests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("wren-tests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
         let localURL = tempRoot.appendingPathComponent("local/config.json")
         let iCloudRoot = tempRoot.appendingPathComponent("iCloudDrive", isDirectory: true)
         try FileManager.default.createDirectory(at: iCloudRoot, withIntermediateDirectories: true)
 
-        let store = ConfigStore(localConfigURL: localURL, legacyLocalConfigURL: nil, iCloudDriveRootURL: iCloudRoot)
+        let store = ConfigStore(localConfigURL: localURL, legacyLocalConfigURLs: [], iCloudDriveRootURL: iCloudRoot)
 
         var config = AppConfig(
             groqAPIKey: "",
@@ -362,24 +362,44 @@ struct DictationCoreTests {
         #expect(decodedEmpty.enableDoubleTapHandsFree)
     }
 
-    @Test("ConfigStore migrates legacy dictation-app config to capsflow path automatically")
+    @Test("ConfigStore migrates legacy dictation-app config to the wren path automatically")
     func configStoreMigratesLegacyConfig() throws {
         let tempRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("capsflow-migration-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("wren-migration-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
         let legacyURL = tempRoot.appendingPathComponent("dictation-app/config.json")
-        let newURL = tempRoot.appendingPathComponent("capsflow/config.json")
+        let newURL = tempRoot.appendingPathComponent("wren/config.json")
         let iCloudRoot = tempRoot.appendingPathComponent("iCloudDrive", isDirectory: true)
 
-        let legacyStore = ConfigStore(localConfigURL: legacyURL, legacyLocalConfigURL: nil, iCloudDriveRootURL: iCloudRoot)
+        let legacyStore = ConfigStore(localConfigURL: legacyURL, legacyLocalConfigURLs: [], iCloudDriveRootURL: iCloudRoot)
         let legacyConfig = AppConfig(groqAPIKey: "gsk_legacy_key", promptPreset: .coding, hotkey: .rightOption)
         try legacyStore.save(legacyConfig)
 
-        let migratedStore = ConfigStore(localConfigURL: newURL, legacyLocalConfigURL: legacyURL, iCloudDriveRootURL: iCloudRoot)
+        let migratedStore = ConfigStore(localConfigURL: newURL, legacyLocalConfigURLs: [legacyURL], iCloudDriveRootURL: iCloudRoot)
         let loaded = migratedStore.load()
         #expect(loaded == legacyConfig)
         #expect(FileManager.default.fileExists(atPath: newURL.path))
+    }
+
+    @Test("ConfigStore prefers the CapsFlow config over the older dictation-app config")
+    func configStoreMigratesNewestLegacyFirst() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wren-migration-order-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let capsflowURL = tempRoot.appendingPathComponent("capsflow/config.json")
+        let oldestURL = tempRoot.appendingPathComponent("dictation-app/config.json")
+        let newURL = tempRoot.appendingPathComponent("wren/config.json")
+        let iCloudRoot = tempRoot.appendingPathComponent("iCloudDrive", isDirectory: true)
+
+        let capsflowConfig = AppConfig(groqAPIKey: "gsk_capsflow", promptPreset: .clean, hotkey: .rightOption)
+        let oldestConfig = AppConfig(groqAPIKey: "gsk_oldest", promptPreset: .coding, hotkey: .rightOption)
+        try ConfigStore(localConfigURL: capsflowURL, legacyLocalConfigURLs: [], iCloudDriveRootURL: iCloudRoot).save(capsflowConfig)
+        try ConfigStore(localConfigURL: oldestURL, legacyLocalConfigURLs: [], iCloudDriveRootURL: iCloudRoot).save(oldestConfig)
+
+        let store = ConfigStore(localConfigURL: newURL, legacyLocalConfigURLs: [capsflowURL, oldestURL], iCloudDriveRootURL: iCloudRoot)
+        #expect(store.load() == capsflowConfig)
     }
 }
 
@@ -407,7 +427,7 @@ final class DictationCoreXCTests: XCTestCase {
         let iCloudRoot = tempRoot.appendingPathComponent("iCloudDrive", isDirectory: true)
         try FileManager.default.createDirectory(at: iCloudRoot, withIntermediateDirectories: true)
 
-        let store = ConfigStore(localConfigURL: localURL, legacyLocalConfigURL: nil, iCloudDriveRootURL: iCloudRoot)
+        let store = ConfigStore(localConfigURL: localURL, legacyLocalConfigURLs: [], iCloudDriveRootURL: iCloudRoot)
         var config = AppConfig(groqAPIKey: "", customVocabulary: ["SwiftPM"], hotkey: .fnGlobe, useICloudSync: true)
         XCTAssertEqual(config.resolvedAPIKey(environment: ["GROQ_API_KEY": "gsk_from_env"]), "gsk_from_env")
         config.groqAPIKey = "gsk_explicit"

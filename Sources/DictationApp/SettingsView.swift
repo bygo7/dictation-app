@@ -89,9 +89,9 @@ struct SettingsView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
-                CapsFlowBrandMark(size: 34)
+                WrenBrandMark(size: 34)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("CapsFlow").font(.system(size: 14, weight: .bold))
+                    Text("Wren").font(.system(size: 14, weight: .bold))
                     Text("Settings").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             }
@@ -184,8 +184,8 @@ struct SettingsView: View {
                 Toggle("Sync config via iCloud Drive", isOn: $draft.useICloudSync)
                 Text(
                     coordinator.configStore.isICloudDriveAvailable
-                        ? "~/Library/Mobile Documents/com~apple~CloudDocs/CapsFlow/config.json"
-                        : "iCloud Drive not detected. Local config: ~/.config/capsflow/config.json"
+                        ? "~/Library/Mobile Documents/com~apple~CloudDocs/Wren/config.json"
+                        : "iCloud Drive not detected. Local config: ~/.config/wren/config.json"
                 )
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(.secondary)
@@ -205,7 +205,7 @@ struct SettingsView: View {
     private var promptTab: some View {
         let usingCustom = customSelected || !draft.customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: 16) {
-            SectionCard(title: "Mode", subtitle: "Choose how CapsFlow polishes what you say.") {
+            SectionCard(title: "Mode", subtitle: "Choose how Wren polishes what you say.") {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     ForEach(PromptPreset.allCases) { preset in
                         ModeCard(
