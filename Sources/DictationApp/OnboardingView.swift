@@ -78,25 +78,59 @@ private enum KeyTestStatus: Equatable {
     case failed(String)
 }
 
-// MARK: - Palette (Wren brand, light and dark)
+// MARK: - Design tokens (Wren brand, light and dark)
+//
+// Built with the Hallmark rules for app screens: one paper, one tinted well, one raised
+// surface, hairline rules, tinted neutrals, and orange only as a signal (progress,
+// selection and live states). Two weights (regular and semibold). Serif display for
+// headlines, the system sans for everything else.
 
-private enum WizardColors {
-    static func background(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(red: 0.118, green: 0.102, blue: 0.090) : Color(red: 0.984, green: 0.973, blue: 0.953)
+private struct WizardTheme {
+    let scheme: ColorScheme
+    private var dark: Bool { scheme == .dark }
+
+    var paper: Color { dark ? Color(wizardHex: 0x191512) : Color(wizardHex: 0xFBF8F3) }
+    var well: Color { dark ? Color(wizardHex: 0x231F1A) : Color(wizardHex: 0xF3EDE4) }
+    var raised: Color { dark ? Color(wizardHex: 0x2D2823) : Color(wizardHex: 0xFFFDFA) }
+    var rule: Color { dark ? Color(wizardHex: 0x3B352F) : Color(wizardHex: 0xE5DDD1) }
+    var ink: Color { dark ? Color(wizardHex: 0xF2ECE4) : Color(wizardHex: 0x1E1A17) }
+    var ink2: Color { dark ? Color(wizardHex: 0xB5ACA2) : Color(wizardHex: 0x625950) }
+    var ink3: Color { dark ? Color(wizardHex: 0x8C8379) : Color(wizardHex: 0x8A8075) }
+    var accent: Color { BrandPalette.wrenOrange }
+    /// Orange for text: 4.5:1 on cream, and readable on the dark paper.
+    var accentText: Color { dark ? Color(wizardHex: 0xFF9C70) : Color(wizardHex: 0xB4461C) }
+    var accentWash: Color { dark ? Color(wizardHex: 0x3D2A1F) : Color(wizardHex: 0xFFE9DD) }
+    var keyEdge: Color { dark ? Color(wizardHex: 0x120F0D) : Color(wizardHex: 0xD9CFC2) }
+    var accentEdge: Color { Color(wizardHex: 0xC8532A) }
+    var success: Color { dark ? Color(wizardHex: 0x63C493) : Color(wizardHex: 0x1E7A4C) }
+    var warning: Color { dark ? Color(wizardHex: 0xF2B14C) : Color(wizardHex: 0x9A5B00) }
+    var danger: Color { dark ? Color(wizardHex: 0xF07B6E) : Color(wizardHex: 0xB3261E) }
+}
+
+private extension Color {
+    init(wizardHex hex: UInt32) {
+        self.init(
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255
+        )
     }
-    static func card(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.06) : .white
-    }
-    static func cardBorder(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.10) : Color(red: 0.918, green: 0.890, blue: 0.855)
-    }
-    /// Orange that passes 4.5:1 for text on cream; plain brand orange on dark.
-    static func accentText(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? BrandPalette.wrenOrange : Color(red: 0.706, green: 0.275, blue: 0.110)
-    }
-    static let orange = BrandPalette.wrenOrange
-    static let ink = BrandPalette.ink
-    static let green = Color(red: 0.13, green: 0.60, blue: 0.38)
+}
+
+/// Type scale on a 1.2 ratio from a 15 pt body.
+private enum WizardType {
+    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .serif) }
+    static let body = Font.system(size: 15)
+    static let bodyStrong = Font.system(size: 15, weight: .semibold)
+    static let small = Font.system(size: 12.5)
+    static let smallStrong = Font.system(size: 12.5, weight: .semibold)
+}
+
+private enum WizardLayout {
+    static let windowSize = CGSize(width: 880, height: 620)
+    static let columnWidth: CGFloat = 352
+    static let stageRadius: CGFloat = 20
+    static let controlRadius: CGFloat = 10
 }
 
 // MARK: - View
@@ -106,6 +140,7 @@ struct OnboardingView: View {
     let onFinish: () -> Void
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step: OnboardingStep
 
     init(coordinator: DictationCoordinator, initialStep: OnboardingStep? = nil, onFinish: @escaping () -> Void) {
@@ -123,6 +158,7 @@ struct OnboardingView: View {
         if !coordinator.permissions.allGranted { return .permissions }
         return .welcome
     }
+
     @State private var apiKeyInput = ""
     @State private var showAPIKey = false
     @State private var keyTestStatus: KeyTestStatus = .idle
@@ -134,37 +170,23 @@ struct OnboardingView: View {
 
     private static let groqKeysURL = URL(string: "https://console.groq.com/keys")!
 
+    private var theme: WizardTheme { WizardTheme(scheme: scheme) }
+
     var body: some View {
         VStack(spacing: 0) {
-            progressBar
-                .padding(.top, 44)
-                .padding(.horizontal, 48)
+            topBar
+            progressRule
 
-            Group {
-                switch step {
-                case .welcome: welcomeStep
-                case .apiKey: apiKeyStep
-                case .permissions: permissionsStep
-                case .microphone: microphoneStep
-                case .shortcut: shortcutStep
-                case .practice: practiceStep
-                case .mode: modeStep
-                case .languages: languagesStep
-                case .nudge: nudgeStep
-                case .done: doneStep
-                }
+            HStack(alignment: .top, spacing: 0) {
+                leftColumn
+                    .frame(width: WizardLayout.columnWidth)
+                stagePanel
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 64)
-            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-            .id(step)
-
-            footer
-                .padding(.horizontal, 48)
-                .padding(.bottom, 28)
         }
-        .frame(width: 880, height: 620)
-        .background(WizardColors.background(scheme))
+        .frame(width: WizardLayout.windowSize.width, height: WizardLayout.windowSize.height)
+        .background(theme.paper)
+        .foregroundStyle(theme.ink)
+        .tint(theme.accent)
         .onAppear {
             apiKeyInput = coordinator.config.groqAPIKey
             coordinator.refreshPermissionsAndListener()
@@ -178,41 +200,125 @@ struct OnboardingView: View {
 
     // MARK: Chrome
 
-    private var progressBar: some View {
+    /// Leaves room on the left for the window's own close and minimize buttons.
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            WrenBrandMark(size: 20)
+            Text("Wren")
+                .font(WizardType.display(16))
+            Spacer()
+            if step != .welcome && step != .done {
+                Button {
+                    go(-1)
+                } label: {
+                    Label("Back", systemImage: "chevron.left")
+                        .font(WizardType.small)
+                }
+                .buttonStyle(WizardQuietButtonStyle())
+                .keyboardShortcut("[", modifiers: .command)
+            }
+            Text("\(step.rawValue + 1) of \(OnboardingStep.allCases.count)")
+                .font(WizardType.small.monospacedDigit())
+                .foregroundStyle(theme.ink2)
+                .frame(minWidth: 44, alignment: .trailing)
+                .accessibilityLabel("Step \(step.rawValue + 1) of \(OnboardingStep.allCases.count)")
+        }
+        .padding(.leading, 84)
+        .padding(.trailing, 28)
+        .frame(height: 52)
+    }
+
+    private var progressRule: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.08))
-                Capsule()
-                    .fill(WizardColors.orange)
-                    .frame(width: max(6, geo.size.width * step.progress))
-                    .animation(.easeInOut(duration: 0.35), value: step)
+                Rectangle().fill(theme.rule)
+                Rectangle()
+                    .fill(theme.accent)
+                    .frame(width: geo.size.width * max(0.02, step.progress))
             }
         }
-        .frame(height: 5)
-        .opacity(step == .welcome ? 0 : 1)
-        .accessibilityElement()
-        .accessibilityLabel("Setup progress")
-        .accessibilityValue("Step \(step.rawValue + 1) of \(OnboardingStep.allCases.count)")
+        .frame(height: 2)
+        .accessibilityHidden(true)
+    }
+
+    private var stepTransition: AnyTransition {
+        reduceMotion
+            ? .opacity
+            : .asymmetric(
+                insertion: .opacity.combined(with: .offset(y: 8)),
+                removal: .opacity
+            )
+    }
+
+    private var leftColumn: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(copy.title)
+                        .font(WizardType.display(step == .welcome ? 40 : 31))
+                        .tracking(step == .welcome ? -0.8 : -0.5)
+                        .lineSpacing(1)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let subtitle = copy.subtitle {
+                        Text(subtitle)
+                            .font(WizardType.body)
+                            .foregroundStyle(theme.ink2)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                columnExtras
+                    .padding(.top, 22)
+                Spacer(minLength: 0)
+            }
+            .id(step)
+            .transition(stepTransition)
+
+            footer
+        }
+        .padding(.leading, 48)
+        .padding(.trailing, 36)
+        .padding(.top, 20)
+        .padding(.bottom, 32)
     }
 
     private var footer: some View {
-        HStack(spacing: 12) {
-            if step != .welcome && step != .done {
-                Button("Back") { go(-1) }
-                    .buttonStyle(WizardSecondaryButtonStyle())
-            }
-            Spacer()
-            if let skip = skipTitle {
-                Button(skip) { go(1) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-            }
+        HStack(spacing: 16) {
             Button(primaryTitle) { primaryAction() }
                 .buttonStyle(WizardPrimaryButtonStyle())
                 .disabled(!canContinue)
                 .keyboardShortcut(.defaultAction)
+            if let skip = skipTitle {
+                Button(skip) { go(1) }
+                    .buttonStyle(WizardQuietButtonStyle())
+            }
+            Spacer(minLength: 0)
         }
+    }
+
+    private var stagePanel: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: WizardLayout.stageRadius, style: .continuous)
+                .fill(step == .practice ? theme.raised : theme.well)
+            if step == .practice {
+                RoundedRectangle(cornerRadius: WizardLayout.stageRadius, style: .continuous)
+                    .strokeBorder(
+                        coordinator.state.isRecording ? theme.accent : theme.rule,
+                        lineWidth: coordinator.state.isRecording ? 2 : 1
+                    )
+            }
+            stageContent
+                .padding(step == .practice ? 0 : 36)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(step)
+                .transition(stepTransition)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: WizardLayout.stageRadius, style: .continuous))
+        .padding(.top, 22)
+        .padding(.trailing, 24)
+        .padding(.bottom, 24)
+        .animation(.easeOut(duration: 0.12), value: coordinator.state.isRecording)
     }
 
     private var primaryTitle: String {
@@ -262,61 +368,167 @@ struct OnboardingView: View {
     private func go(_ delta: Int) {
         if step == .apiKey { persistAPIKeyIfChanged() }
         guard let next = OnboardingStep(rawValue: step.rawValue + delta) else { return }
-        withAnimation(.easeInOut(duration: 0.25)) { step = next }
+        withAnimation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.28)) { step = next }
     }
 
-    // MARK: Shared pieces
+    // MARK: Copy
 
-    private func stepHeader(_ title: String, _ subtitle: String) -> some View {
-        VStack(spacing: 10) {
-            Text(title)
-                .font(.system(size: 30, weight: .semibold))
-                .multilineTextAlignment(.center)
-            Text(subtitle)
-                .font(.system(size: 15))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 560)
+    private var copy: (title: String, subtitle: String?) {
+        let key = coordinator.config.hotkey.shortName
+        switch step {
+        case .welcome:
+            return ("Welcome to Wren", "Hold a key, talk, and Wren types it for you, cleaned up, in any app.")
+        case .apiKey:
+            return ("Connect your free Groq key", "Wren sends your voice straight to Groq for transcription. There's no Wren account and no subscription. Groq's free tier covers everyday dictation.")
+        case .permissions:
+            return ("Let Wren do its job", "macOS asks you to allow each of these once. This list updates by itself when you switch one on.")
+        case .microphone:
+            return ("Test your microphone", "Built-in and wired microphones work best. Bluetooth headsets are often less clear.")
+        case .shortcut:
+            return ("Choose your shortcut", "You'll hold this key to talk. Caps Lock is easy to reach and you rarely need it for anything else.")
+        case .practice:
+            return ("Now try dictating this email", nil)
+        case .mode:
+            return ("Pick how Wren polishes your words", "You can switch modes any time from the menu bar.")
+        case .languages:
+            return ("Which languages do you speak?", "Pick one and Wren tells Whisper to expect it, which is more accurate. Pick several, or none, and Wren detects the language each time you talk.")
+        case .nudge:
+            return ("Get hours back every week", "Most people speak about three times faster than they type. Switch this on and Wren gives you a gentle reminder on days you haven't used your voice yet.")
+        case .done:
+            return ("You're all set", "Wren lives in your menu bar. Hold \(key) in any app to start.")
         }
     }
 
-    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        content()
-            .padding(24)
-            .background(WizardColors.card(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(WizardColors.cardBorder(scheme)))
-            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.05), radius: 18, y: 6)
+    // MARK: Left column extras
+
+    @ViewBuilder
+    private var columnExtras: some View {
+        switch step {
+        case .welcome:
+            Text("Setup takes about two minutes.")
+                .font(WizardType.small)
+                .foregroundStyle(theme.ink2)
+        case .permissions:
+            if coordinator.permissions.allGranted {
+                Label("All set. Wren has everything it needs.", systemImage: "checkmark.circle.fill")
+                    .font(WizardType.smallStrong)
+                    .foregroundStyle(theme.success)
+            } else {
+                Text("Switched one on and it's still unchecked? Quit Wren from the menu bar and open it again.")
+                    .font(WizardType.small)
+                    .foregroundStyle(theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        case .microphone:
+            fieldLabel("Microphone") {
+                Picker("Microphone", selection: microphoneSelection) {
+                    Text("System default (\(AudioDevices.defaultInputDeviceName() ?? "none"))").tag("")
+                    ForEach(microphones) { mic in
+                        Text(mic.name).tag(mic.uid)
+                    }
+                }
+                .labelsHidden()
+            }
+        case .shortcut:
+            fieldLabel("Shortcut") {
+                Picker("Shortcut", selection: hotkeySelection) {
+                    ForEach(HotkeyOption.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                }
+                .labelsHidden()
+            }
+        case .practice:
+            practiceInstructions
+        case .languages:
+            Text(languageSummary)
+                .font(WizardType.smallStrong)
+                .foregroundStyle(theme.accentText)
+                .fixedSize(horizontal: false, vertical: true)
+        case .nudge:
+            Toggle(isOn: nudgeBinding) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Remind me to use my voice").font(WizardType.bodyStrong)
+                    Text("At most once a day, between 10 am and 6 pm. Turn it off any time in Settings.")
+                        .font(WizardType.small)
+                        .foregroundStyle(theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .toggleStyle(.switch)
+        default:
+            EmptyView()
+        }
     }
 
-    private var hotkeyCap: some View {
-        Text(coordinator.config.hotkey.shortName)
-            .font(.system(size: 14, weight: .semibold, design: .rounded))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(WizardColors.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .foregroundStyle(WizardColors.accentText(scheme))
+    private func fieldLabel<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(WizardType.smallStrong)
+                .foregroundStyle(theme.ink2)
+            content()
+                .frame(maxWidth: 260, alignment: .leading)
+        }
+    }
+
+    // MARK: Stage
+
+    @ViewBuilder
+    private var stageContent: some View {
+        switch step {
+        case .welcome: welcomeStage
+        case .apiKey: apiKeyStage
+        case .permissions: permissionsStage
+        case .microphone: microphoneStage
+        case .shortcut: shortcutStage
+        case .practice: practiceStage
+        case .mode: modeStage
+        case .languages: languagesStage
+        case .nudge: nudgeStage
+        case .done: doneStage
+        }
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(WizardType.smallStrong)
+            .foregroundStyle(theme.ink2)
+    }
+
+    private var hairline: some View {
+        Rectangle().fill(theme.rule).frame(height: 1)
     }
 
     // MARK: 1. Welcome
 
-    private var welcomeStep: some View {
-        VStack(spacing: 26) {
-            Spacer()
-            WrenBrandMark(size: 104)
-            VStack(spacing: 12) {
-                Text("Welcome to Wren")
-                    .font(.system(size: 40, weight: .bold))
-                Text("Hold a key, talk, and Wren types it for you, cleaned up, in any app.")
-                    .font(.system(size: 17))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+    /// The product in one picture: the key you hold, what you say, what Wren types.
+    private var welcomeStage: some View {
+        let example = PromptPreset.allCases.first ?? coordinator.config.promptPreset
+        return VStack(alignment: .leading, spacing: 26) {
+            HStack(spacing: 14) {
+                ShortcutKeycap(label: coordinator.config.hotkey.shortName, pressed: true, size: .small)
+                Text("Hold to talk")
+                    .font(WizardType.smallStrong)
+                    .foregroundStyle(theme.ink2)
             }
-            Text("Setup takes about two minutes.")
-                .font(.system(size: 13))
-                .foregroundStyle(.tertiary)
-            Spacer()
+            VStack(alignment: .leading, spacing: 8) {
+                caption("You say")
+                Text("“\(example.exampleBefore)”")
+                    .font(WizardType.body)
+                    .foregroundStyle(theme.ink2)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            hairline
+            VStack(alignment: .leading, spacing: 8) {
+                caption("Wren types")
+                Text(example.exampleAfter)
+                    .font(WizardType.display(28))
+                    .tracking(-0.4)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .frame(maxWidth: 380, alignment: .leading)
     }
 
     // MARK: 2. API key
@@ -325,65 +537,63 @@ struct OnboardingView: View {
         apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var apiKeyStep: some View {
-        VStack(spacing: 28) {
-            Spacer()
-            stepHeader(
-                "Connect your free Groq key",
-                "Wren sends your voice straight to Groq for transcription. There's no Wren account and no subscription. Groq's free tier covers everyday dictation."
-            )
-            card {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 8) {
-                        Group {
-                            if showAPIKey {
-                                TextField("gsk_…", text: $apiKeyInput)
-                            } else {
-                                SecureField("gsk_…", text: $apiKeyInput)
-                            }
-                        }
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 14, design: .monospaced))
-                        .accessibilityLabel("Groq API key")
-
-                        Button(showAPIKey ? "Hide" : "Show") { showAPIKey.toggle() }
-                        Button {
-                            testAPIKey()
-                        } label: {
-                            if keyTestStatus == .testing {
-                                ProgressView().controlSize(.small).frame(width: 40)
-                            } else {
-                                Text("Test")
-                            }
-                        }
-                        .disabled(candidateKey.isEmpty || keyTestStatus == .testing)
-                    }
-                    .onChange(of: apiKeyInput) { _, _ in keyTestStatus = .idle }
-
-                    HStack {
-                        Button {
-                            NSWorkspace.shared.open(Self.groqKeysURL)
-                        } label: {
-                            Label("Get a free key at console.groq.com", systemImage: "arrow.up.right.square")
-                        }
-                        .buttonStyle(.link)
-                        Spacer()
-                        keyStatusLabel
-                    }
-
-                    if coordinator.isUsingEnvironmentAPIKey && trimmedKey.isEmpty {
-                        Label("Found GROQ_API_KEY in your shell environment. Wren will use it.", systemImage: "info.circle")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+    private var apiKeyStage: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            caption("Groq API key")
+            HStack(spacing: 8) {
+                Group {
+                    if showAPIKey {
+                        TextField("gsk_…", text: $apiKeyInput)
+                    } else {
+                        SecureField("gsk_…", text: $apiKeyInput)
                     }
                 }
-                .frame(width: 520)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 14, design: .monospaced))
+                .controlSize(.large)
+                .accessibilityLabel("Groq API key")
+
+                Button(showAPIKey ? "Hide" : "Show") { showAPIKey.toggle() }
+                    .buttonStyle(WizardSecondaryButtonStyle())
+                Button {
+                    testAPIKey()
+                } label: {
+                    if keyTestStatus == .testing {
+                        ProgressView().controlSize(.small).frame(width: 32)
+                    } else {
+                        Text("Test")
+                    }
+                }
+                .buttonStyle(WizardSecondaryButtonStyle())
+                .disabled(candidateKey.isEmpty || keyTestStatus == .testing)
             }
+            .onChange(of: apiKeyInput) { _, _ in keyTestStatus = .idle }
+
+            keyStatusLabel
+                .frame(minHeight: 18, alignment: .leading)
+
+            if coordinator.isUsingEnvironmentAPIKey && trimmedKey.isEmpty {
+                Label("Found GROQ_API_KEY in your shell environment. Wren will use it.", systemImage: "info.circle")
+                    .font(WizardType.small)
+                    .foregroundStyle(theme.ink2)
+            }
+
+            hairline
+
+            Button {
+                NSWorkspace.shared.open(Self.groqKeysURL)
+            } label: {
+                Label("Get a free key at console.groq.com", systemImage: "arrow.up.right")
+                    .font(WizardType.smallStrong)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.accentText)
+
             Text("Saved only on this Mac, in ~/.config/wren/config.json.")
-                .font(.system(size: 12))
-                .foregroundStyle(.tertiary)
-            Spacer()
+                .font(WizardType.small)
+                .foregroundStyle(theme.ink2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -392,15 +602,15 @@ struct OnboardingView: View {
         case .idle:
             EmptyView()
         case .testing:
-            Text("Checking…").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text("Checking…").font(WizardType.small).foregroundStyle(theme.ink2)
         case .verified:
             Label("Key works", systemImage: "checkmark.circle.fill")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(WizardColors.green)
+                .font(WizardType.smallStrong)
+                .foregroundStyle(theme.success)
         case .failed(let message):
             Label(message, systemImage: "xmark.circle.fill")
-                .font(.system(size: 12))
-                .foregroundStyle(.red)
+                .font(WizardType.small)
+                .foregroundStyle(theme.danger)
                 .lineLimit(2)
         }
     }
@@ -433,109 +643,85 @@ struct OnboardingView: View {
 
     // MARK: 3. Permissions
 
-    private var permissionsStep: some View {
-        VStack(spacing: 26) {
-            Spacer()
-            stepHeader(
-                "Let Wren do its job",
-                "macOS asks you to allow each of these once. This list updates by itself when you switch one on."
+    private var permissionsStage: some View {
+        VStack(spacing: 0) {
+            permissionRow(
+                symbol: "mic",
+                title: "Let Wren hear you",
+                detail: "Records your voice only while you hold \(coordinator.config.hotkey.shortName).",
+                granted: coordinator.permissions.isMicrophoneGranted,
+                action: { coordinator.requestMicrophonePermission() }
             )
-            card {
-                VStack(spacing: 0) {
-                    permissionRow(
-                        title: "Let Wren hear you",
-                        detail: "Records your voice only while you hold \(coordinator.config.hotkey.shortName).",
-                        granted: coordinator.permissions.isMicrophoneGranted,
-                        action: { coordinator.requestMicrophonePermission() }
-                    )
-                    Divider().padding(.vertical, 12)
-                    permissionRow(
-                        title: "Let Wren notice your shortcut",
-                        detail: "Input Monitoring lets Wren see when you press \(coordinator.config.hotkey.shortName) in any app.",
-                        granted: coordinator.permissions.inputMonitoring,
-                        action: { coordinator.requestInputMonitoringPermission() }
-                    )
-                    Divider().padding(.vertical, 12)
-                    permissionRow(
-                        title: "Let Wren type for you",
-                        detail: "Accessibility lets Wren paste the text where your cursor is.",
-                        granted: coordinator.permissions.accessibility,
-                        action: { coordinator.requestAccessibilityPermission() }
-                    )
-                }
-                .frame(width: 560)
-            }
-            Group {
-                if coordinator.permissions.allGranted {
-                    Label("All set. Wren has everything it needs.", systemImage: "checkmark.seal.fill")
-                        .foregroundStyle(WizardColors.green)
-                        .font(.system(size: 14, weight: .medium))
-                } else {
-                    Text("Switched one on and it's still unchecked? Quit Wren from the menu bar and open it again.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-            }
-            .frame(height: 20)
-            Spacer()
+            hairline
+            permissionRow(
+                symbol: "keyboard",
+                title: "Let Wren notice your shortcut",
+                detail: "Input Monitoring lets Wren see when you press \(coordinator.config.hotkey.shortName) in any app.",
+                granted: coordinator.permissions.inputMonitoring,
+                action: { coordinator.requestInputMonitoringPermission() }
+            )
+            hairline
+            permissionRow(
+                symbol: "text.cursor",
+                title: "Let Wren type for you",
+                detail: "Accessibility lets Wren paste the text where your cursor is.",
+                granted: coordinator.permissions.accessibility,
+                action: { coordinator.requestAccessibilityPermission() }
+            )
         }
+        .frame(maxWidth: .infinity)
     }
 
-    private func permissionRow(title: String, detail: String, granted: Bool, action: @escaping () -> Void) -> some View {
-        HStack(spacing: 16) {
+    private func permissionRow(symbol: String, title: String, detail: String, granted: Bool, action: @escaping () -> Void) -> some View {
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(granted ? theme.success : theme.ink2)
+                .frame(width: 22)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 15, weight: .semibold))
-                Text(detail).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                Text(title).font(WizardType.bodyStrong)
+                Text(detail)
+                    .font(WizardType.small)
+                    .foregroundStyle(theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
             if granted {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 22))
-                    .foregroundStyle(WizardColors.green)
-                    .accessibilityLabel("Allowed")
-                    .transition(.scale.combined(with: .opacity))
+                Label("Allowed", systemImage: "checkmark.circle.fill")
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 20))
+                    .foregroundStyle(theme.success)
+                    .transition(.opacity)
             } else {
                 Button("Allow", action: action)
-                    .buttonStyle(WizardSecondaryButtonStyle(compact: true))
+                    .buttonStyle(WizardSecondaryButtonStyle())
             }
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.75), value: granted)
+        .padding(.vertical, 20)
+        .animation(.easeOut(duration: 0.22), value: granted)
     }
 
     // MARK: 4. Microphone
 
-    private var microphoneStep: some View {
+    private var microphoneStage: some View {
         VStack(spacing: 28) {
-            Spacer()
-            stepHeader(
-                "Test your microphone",
-                "Built-in and wired microphones work best. Bluetooth headsets are often less clear."
-            )
-            card {
-                VStack(spacing: 20) {
-                    Text("Say something. Do the bars move while you speak?")
-                        .font(.system(size: 16, weight: .medium))
-                    LevelBars(level: coordinator.micTestLevel, active: coordinator.permissions.isMicrophoneGranted)
-                        .frame(height: 56)
-                    if !coordinator.permissions.isMicrophoneGranted {
-                        Text("Allow microphone access on the previous step first.")
-                            .font(.system(size: 12)).foregroundStyle(.orange)
-                    } else if let error = coordinator.micTestError {
-                        Text(error).font(.system(size: 12)).foregroundStyle(.red)
-                    }
-                    Picker("Microphone", selection: microphoneSelection) {
-                        Text("System default (\(AudioDevices.defaultInputDeviceName() ?? "none"))").tag("")
-                        ForEach(microphones) { mic in
-                            Text(mic.name).tag(mic.uid)
-                        }
-                    }
-                    .frame(width: 400)
+            Text("Say something. Do the bars move while you speak?")
+                .font(WizardType.bodyStrong)
+                .multilineTextAlignment(.center)
+            LevelBars(level: coordinator.micTestLevel, active: coordinator.permissions.isMicrophoneGranted, theme: theme)
+                .frame(height: 120)
+            Group {
+                if !coordinator.permissions.isMicrophoneGranted {
+                    Text("Allow microphone access on the previous step first.")
+                        .foregroundStyle(theme.warning)
+                } else if let error = coordinator.micTestError {
+                    Text(error).foregroundStyle(theme.danger)
+                } else {
+                    Text(" ")
                 }
-                .frame(width: 520)
             }
-            Spacer()
+            .font(WizardType.small)
+            .multilineTextAlignment(.center)
         }
         .onAppear {
             microphones = AudioDevices.inputDevices()
@@ -558,42 +744,29 @@ struct OnboardingView: View {
 
     // MARK: 5. Shortcut
 
-    private var shortcutStep: some View {
-        VStack(spacing: 28) {
-            Spacer()
-            stepHeader(
-                "Choose your shortcut",
-                "You'll hold this key to talk. Caps Lock is easy to reach and you rarely need it for anything else."
+    private var shortcutStage: some View {
+        VStack(spacing: 30) {
+            Text("Press \(coordinator.config.hotkey.displayName). Does the key light up?")
+                .font(WizardType.bodyStrong)
+                .multilineTextAlignment(.center)
+            ShortcutKeycap(
+                label: coordinator.config.hotkey.shortName,
+                pressed: coordinator.isHotkeyPressed,
+                size: .large
             )
-            card {
-                VStack(spacing: 22) {
-                    Text("Press \(coordinator.config.hotkey.displayName). Does the key light up?")
-                        .font(.system(size: 16, weight: .medium))
-                    ShortcutKeycap(
-                        label: coordinator.config.hotkey.shortName,
-                        pressed: coordinator.isHotkeyPressed
-                    )
-                    Picker("Shortcut", selection: hotkeySelection) {
-                        ForEach(HotkeyOption.allCases) { option in
-                            Text(option.displayName).tag(option)
-                        }
-                    }
-                    .frame(width: 320)
-
-                    if shortcutAnswer == false {
-                        Text(shortcutHelp)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: 440)
-                    } else {
-                        Button("No, nothing happens") { shortcutAnswer = false }
-                            .buttonStyle(.link)
-                    }
+            Group {
+                if shortcutAnswer == false {
+                    Text(shortcutHelp)
+                        .font(WizardType.small)
+                        .foregroundStyle(theme.ink2)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Button("No, nothing happens") { shortcutAnswer = false }
+                        .buttonStyle(WizardQuietButtonStyle())
                 }
-                .frame(width: 520)
             }
-            Spacer()
+            .frame(maxWidth: 360)
         }
         .onAppear { coordinator.isDictationSuspended = true }
         .onDisappear { coordinator.isDictationSuspended = false }
@@ -603,7 +776,7 @@ struct OnboardingView: View {
         if !coordinator.permissions.inputMonitoring {
             return "Wren can't see key presses yet. Go back and allow Input Monitoring, then quit and reopen Wren."
         }
-        return "Try another key above. If you remapped Caps Lock in System Settings › Keyboard › Modifier Keys, Right Option or Fn usually works."
+        return "Try another key on the left. If you remapped Caps Lock in System Settings › Keyboard › Modifier Keys, Right Option or Fn usually works."
     }
 
     private var hotkeySelection: Binding<HotkeyOption> {
@@ -629,94 +802,86 @@ struct OnboardingView: View {
     Alex
     """
 
-    private var practiceStep: some View {
+    private var practiceInstructions: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Spacer(minLength: 8)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Now try dictating this email")
-                    .font(.system(size: 30, weight: .semibold))
-                HStack(spacing: 6) {
-                    Text("Hold").fontWeight(.semibold)
-                    hotkeyCap
-                    Text("and read the gray text aloud. Release when you're done.")
-                }
-                .font(.system(size: 15))
-                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text("Hold")
+                KeyLabel(text: coordinator.config.hotkey.shortName, theme: theme)
+                Text("to talk.")
             }
-
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 7) {
-                    Circle().fill(Color(red: 1, green: 0.37, blue: 0.34)).frame(width: 11, height: 11)
-                    Circle().fill(Color(red: 1, green: 0.74, blue: 0.18)).frame(width: 11, height: 11)
-                    Circle().fill(Color(red: 0.16, green: 0.79, blue: 0.25)).frame(width: 11, height: 11)
-                    Spacer()
-                    practiceStatus
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
-                Divider()
-                VStack(alignment: .leading, spacing: 0) {
-                    emailField("To", "Jamie Park")
-                    Divider()
-                    emailField("Subject", "My first Wren message")
-                    Divider()
-                    ZStack(alignment: .topLeading) {
-                        if practiceText.isEmpty {
-                            Text(Self.practiceScript)
-                                .font(.system(size: 14))
-                                .foregroundStyle(.tertiary)
-                                .padding(.top, 8)
-                                .padding(.leading, 5)
-                                .allowsHitTesting(false)
-                        }
-                        TextEditor(text: $practiceText)
-                            .font(.system(size: 14))
-                            .scrollContentBackground(.hidden)
-                            .focused($practiceFocused)
-                            .accessibilityLabel("Practice email body")
-                    }
-                    .frame(height: 180)
-                    .padding(.top, 6)
-                }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 12)
-            }
-            .background(WizardColors.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(coordinator.state.isRecording ? WizardColors.orange : WizardColors.cardBorder(scheme), lineWidth: coordinator.state.isRecording ? 2 : 1)
-            )
-            .animation(.easeInOut(duration: 0.2), value: coordinator.state.isRecording)
+            .font(WizardType.body)
+            .foregroundStyle(theme.ink2)
+            Text("Read the gray text aloud, then release when you're done.")
+                .font(WizardType.body)
+                .foregroundStyle(theme.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, -8)
 
             Group {
                 if !practiceText.isEmpty {
                     Label("That's it. Wren dropped the filler words and pasted clean text where your cursor was. It works the same in every app.", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(WizardColors.green)
+                        .foregroundStyle(theme.success)
                 } else if coordinator.effectiveAPIKey == nil || !coordinator.permissions.allGranted {
                     Label("Dictation needs the Groq key and all three permissions from the earlier steps.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(theme.warning)
                 } else {
                     Text("Double-tap \(coordinator.config.hotkey.shortName) instead to talk hands-free, then tap it again to finish. Esc cancels.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.ink2)
                 }
             }
-            .font(.system(size: 13))
-            .frame(height: 34, alignment: .topLeading)
-            Spacer(minLength: 0)
+            .font(WizardType.small)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(width: 700)
+    }
+
+    /// A compose sheet: no fake window chrome, just the fields of an email.
+    private var practiceStage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("New message").font(WizardType.smallStrong)
+                Spacer()
+                practiceStatus.font(WizardType.small)
+            }
+            .padding(.horizontal, 24)
+            .frame(height: 48)
+            hairline
+            emailField("To", "Jamie Park")
+            hairline
+            emailField("Subject", "My first Wren message")
+            hairline
+            ZStack(alignment: .topLeading) {
+                if practiceText.isEmpty {
+                    Text(Self.practiceScript)
+                        .font(.system(size: 15))
+                        .foregroundStyle(theme.ink3)
+                        .lineSpacing(4)
+                        .padding(.top, 8)
+                        .padding(.leading, 5)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $practiceText)
+                    .font(.system(size: 15))
+                    .lineSpacing(4)
+                    .scrollContentBackground(.hidden)
+                    .focused($practiceFocused)
+                    .accessibilityLabel("Practice email body")
+            }
+            .padding(.horizontal, 19)
+            .padding(.vertical, 12)
+        }
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { practiceFocused = true }
         }
     }
 
     private func emailField(_ label: String, _ value: String) -> some View {
-        HStack(spacing: 6) {
-            Text("\(label):").foregroundStyle(.secondary)
+        HStack(spacing: 8) {
+            Text(label).foregroundStyle(theme.ink2).frame(width: 56, alignment: .leading)
             Text(value)
         }
-        .font(.system(size: 13.5))
-        .padding(.vertical, 9)
+        .font(WizardType.small)
+        .padding(.horizontal, 24)
+        .frame(height: 40)
     }
 
     @ViewBuilder
@@ -724,13 +889,13 @@ struct OnboardingView: View {
         switch coordinator.state {
         case .recording:
             Label("Listening…", systemImage: "waveform")
-                .foregroundStyle(WizardColors.accentText(scheme))
+                .foregroundStyle(theme.accentText)
         case .processing(let stage):
             Label(stage, systemImage: "ellipsis")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.ink2)
         case .error(let message):
             Label(message, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(theme.warning)
                 .lineLimit(1)
         case .idle:
             EmptyView()
@@ -739,61 +904,64 @@ struct OnboardingView: View {
 
     // MARK: 7. Mode
 
-    private var modeStep: some View {
-        VStack(spacing: 28) {
-            Spacer()
-            stepHeader(
-                "Pick how Wren polishes your words",
-                "You can switch modes any time from the menu bar."
-            )
-            HStack(spacing: 16) {
-                ForEach(PromptPreset.allCases) { preset in
-                    modeCard(preset)
-                }
+    private var modeStage: some View {
+        VStack(spacing: 10) {
+            ForEach(PromptPreset.allCases) { preset in
+                modeRow(preset)
             }
-            Spacer()
         }
+        .frame(maxWidth: .infinity)
     }
 
-    private func modeCard(_ preset: PromptPreset) -> some View {
+    private func modeRow(_ preset: PromptPreset) -> some View {
         let selected = coordinator.config.promptPreset == preset
         return Button {
-            coordinator.setPromptPreset(preset)
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                coordinator.setPromptPreset(preset)
+            }
         } label: {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
+                HStack(alignment: .top, spacing: 12) {
                     Image(systemName: preset.iconName)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(WizardColors.accentText(scheme))
-                    Text(preset.displayName).font(.system(size: 16, weight: .semibold))
-                    Spacer()
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 18))
-                        .foregroundStyle(selected ? WizardColors.orange : Color.secondary.opacity(0.5))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(selected ? theme.accentText : theme.ink2)
+                        .frame(width: 20, height: 20)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(preset.displayName).font(WizardType.bodyStrong)
+                        Text(preset.shortDescription)
+                            .font(WizardType.small)
+                            .foregroundStyle(theme.ink2)
+                            .lineLimit(selected ? nil : 1)
+                            .fixedSize(horizontal: false, vertical: selected)
+                    }
+                    Spacer(minLength: 8)
+                    RadioDot(selected: selected, theme: theme)
                 }
-                Text(preset.shortDescription)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("You say").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.tertiary)
-                    Text("“\(preset.exampleBefore)”").font(.system(size: 12.5)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("Wren types").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.tertiary).padding(.top, 4)
-                    Text(preset.exampleAfter).font(.system(size: 12.5, weight: .medium))
-                        .fixedSize(horizontal: false, vertical: true)
+                if selected {
+                    VStack(alignment: .leading, spacing: 6) {
+                        caption("You say")
+                        Text("“\(preset.exampleBefore)”")
+                            .font(WizardType.small)
+                            .foregroundStyle(theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        caption("Wren types").padding(.top, 6)
+                        Text(preset.exampleAfter)
+                            .font(WizardType.smallStrong)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.leading, 32)
+                    .transition(.opacity)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                Spacer(minLength: 0)
             }
-            .padding(18)
-            .frame(width: 236, height: 310, alignment: .topLeading)
-            .background(WizardColors.card(scheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(selected ? theme.raised : Color.clear)
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(selected ? WizardColors.orange : WizardColors.cardBorder(scheme), lineWidth: selected ? 2 : 1)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(selected ? theme.accent : theme.rule, lineWidth: selected ? 1.5 : 1)
             )
             .contentShape(Rectangle())
         }
@@ -803,28 +971,13 @@ struct OnboardingView: View {
 
     // MARK: 8. Languages
 
-    private var languagesStep: some View {
-        VStack(spacing: 28) {
-            Spacer()
-            stepHeader(
-                "Which languages do you speak?",
-                "Pick one and Wren tells Whisper to expect it, which is more accurate. Pick several, or none, and Wren detects the language each time you talk."
-            )
-            card {
-                VStack(spacing: 16) {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
-                        ForEach(SpokenLanguage.all) { language in
-                            languageChip(language)
-                        }
-                    }
-                    Text(languageSummary)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(width: 600)
+    private var languagesStage: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+            ForEach(SpokenLanguage.all) { language in
+                languageChip(language)
             }
-            Spacer()
         }
+        .frame(maxWidth: .infinity)
     }
 
     private func languageChip(_ language: SpokenLanguage) -> some View {
@@ -838,15 +991,27 @@ struct OnboardingView: View {
             }
             _ = coordinator.saveConfig(updated)
         } label: {
-            VStack(spacing: 2) {
-                Text(language.nativeName).font(.system(size: 14, weight: .semibold))
-                Text(language.name).font(.system(size: 11)).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(language.nativeName).font(WizardType.bodyStrong)
+                    Text(language.name).font(WizardType.small).foregroundStyle(theme.ink2)
+                }
+                Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(theme.accentText)
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(selected ? WizardColors.orange.opacity(0.14) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(selected ? theme.accentWash : theme.raised)
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(selected ? WizardColors.orange : Color.clear, lineWidth: 1.5)
+                    .strokeBorder(selected ? theme.accent : Color.clear, lineWidth: 1.5)
             )
             .contentShape(Rectangle())
         }
@@ -865,33 +1030,9 @@ struct OnboardingView: View {
 
     // MARK: 9. Nudge
 
-    private var nudgeStep: some View {
-        HStack(spacing: 56) {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Get hours back every week")
-                    .font(.system(size: 30, weight: .semibold))
-                Text("Most people speak about three times faster than they type. Switch this on and Wren gives you a gentle reminder on days you haven't used your voice yet.")
-                    .font(.system(size: 15))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                card {
-                    Toggle(isOn: nudgeBinding) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Remind me to use my voice").font(.system(size: 14, weight: .semibold))
-                            Text("At most once a day, between 10 am and 6 pm. Turn it off any time in Settings.")
-                                .font(.system(size: 12)).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .toggleStyle(.switch)
-                    .tint(WizardColors.orange)
-                }
-            }
-            .frame(width: 400)
-
-            SpeedComparison()
-                .frame(width: 240, height: 300)
-        }
+    private var nudgeStage: some View {
+        SpeedComparison(theme: theme)
+            .frame(maxWidth: 380)
     }
 
     private var nudgeBinding: Binding<Bool> {
@@ -907,32 +1048,43 @@ struct OnboardingView: View {
 
     // MARK: 10. Done
 
-    private var doneStep: some View {
-        VStack(spacing: 26) {
-            Spacer()
-            WrenBrandMark(size: 76)
-            stepHeader("You're all set", "Wren lives in your menu bar. Here's everything you need to remember.")
-            card {
-                VStack(alignment: .leading, spacing: 14) {
-                    cheatRow("Hold \(coordinator.config.hotkey.shortName)", "Talk, then release to paste.")
-                    cheatRow("Double-tap \(coordinator.config.hotkey.shortName)", "Talk hands-free. Tap again to paste.")
-                    cheatRow("Esc", "Cancel a recording.")
-                    cheatRow(coordinator.config.promptPreset.displayName, "Your mode. Change it from the menu bar.")
+    private var doneStage: some View {
+        let key = coordinator.config.hotkey.shortName
+        return VStack(alignment: .leading, spacing: 0) {
+            cheatRow(verb: "Hold", keys: [key], "Talk, then release to paste.")
+            hairline
+            cheatRow(verb: "Double-tap", keys: [key], "Talk hands-free. Tap again to paste.")
+            hairline
+            cheatRow(verb: "Press", keys: ["Esc"], "Cancel a recording.")
+            hairline
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text("Your mode")
+                    .font(WizardType.smallStrong)
+                    .foregroundStyle(theme.ink2)
+                    .frame(width: 150, alignment: .leading)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(coordinator.config.promptPreset.displayName).font(WizardType.bodyStrong)
+                    Text("Change it from the menu bar.").font(WizardType.small).foregroundStyle(theme.ink2)
                 }
-                .frame(width: 540, alignment: .leading)
             }
-            Spacer()
+            .padding(.vertical, 18)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func cheatRow(_ key: String, _ text: String) -> some View {
-        HStack(spacing: 14) {
-            Text(key)
-                .font(.system(size: 13, weight: .semibold))
-                .frame(width: 200, alignment: .leading)
-                .foregroundStyle(WizardColors.accentText(scheme))
-            Text(text).font(.system(size: 13.5))
+    private func cheatRow(verb: String, keys: [String], _ text: String) -> some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verb).font(WizardType.smallStrong).foregroundStyle(theme.ink2)
+                HStack(spacing: 6) {
+                    ForEach(keys, id: \.self) { KeyLabel(text: $0, theme: theme).fixedSize() }
+                }
+            }
+            .frame(width: 150, alignment: .leading)
+            Text(text).font(WizardType.body)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.vertical, 18)
     }
 }
 
@@ -943,45 +1095,116 @@ private struct WizardPrimaryButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var scheme
 
     func makeBody(configuration: Configuration) -> some View {
+        let theme = WizardTheme(scheme: scheme)
         configuration.label
             .font(.system(size: 14, weight: .semibold))
-            .padding(.horizontal, 22)
-            .padding(.vertical, 11)
-            .foregroundStyle(scheme == .dark ? BrandPalette.ink : .white)
+            .padding(.horizontal, 20)
+            .frame(height: 40)
+            .foregroundStyle(theme.paper)
             .background(
-                Capsule().fill(scheme == .dark ? Color.white : BrandPalette.ink)
+                RoundedRectangle(cornerRadius: WizardLayout.controlRadius, style: .continuous)
+                    .fill(theme.ink)
             )
-            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.35)
-            .contentShape(Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.86 : 1) : 0.4)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .contentShape(Rectangle())
     }
 }
 
+/// Outlined: a border, no fill change, never louder than the primary.
 private struct WizardSecondaryButtonStyle: ButtonStyle {
-    var compact = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var scheme
 
     func makeBody(configuration: Configuration) -> some View {
+        let theme = WizardTheme(scheme: scheme)
         configuration.label
-            .font(.system(size: compact ? 13 : 14, weight: .medium))
-            .padding(.horizontal, compact ? 16 : 20)
-            .padding(.vertical, compact ? 7 : 11)
-            .background(Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.14 : 0.08)))
-            .contentShape(Capsule())
+            .font(.system(size: 13, weight: .semibold))
+            .padding(.horizontal, 14)
+            .frame(height: 32)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(configuration.isPressed ? theme.well : theme.raised)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(theme.rule)
+            )
+            .opacity(isEnabled ? 1 : 0.5)
+            .contentShape(Rectangle())
     }
 }
 
-/// Twelve bars that rise from left to right with the mic level.
+/// Text only: Back, Skip and help links.
+private struct WizardQuietButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var scheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        let theme = WizardTheme(scheme: scheme)
+        configuration.label
+            .font(.system(size: 13))
+            .foregroundStyle(configuration.isPressed ? theme.ink : theme.ink2)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+    }
+}
+
+private struct RadioDot: View {
+    let selected: Bool
+    let theme: WizardTheme
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(selected ? theme.accent : theme.rule, lineWidth: 1.5)
+            if selected {
+                Circle().fill(theme.accent).padding(5)
+            }
+        }
+        .frame(width: 18, height: 18)
+    }
+}
+
+/// A small keycap for key names inside text and lists.
+private struct KeyLabel: View {
+    let text: String
+    let theme: WizardTheme
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12.5, weight: .semibold))
+            .foregroundStyle(theme.ink)
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(theme.raised)
+                    .shadow(color: theme.keyEdge, radius: 0, y: 1.5)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(theme.rule)
+            )
+            .padding(.bottom, 1.5)
+    }
+}
+
+/// Bars that rise from left to right with the mic level.
 private struct LevelBars: View {
     let level: Float
     let active: Bool
+    let theme: WizardTheme
+
+    private let count = 18
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 6) {
-            ForEach(0..<12, id: \.self) { index in
-                let threshold = Float(index) / 12
+        HStack(alignment: .center, spacing: 7) {
+            ForEach(0..<count, id: \.self) { index in
+                let threshold = Float(index) / Float(count)
                 let lit = active && level > threshold
                 Capsule()
-                    .fill(lit ? BrandPalette.wrenOrange : Color.primary.opacity(0.12))
-                    .frame(width: 8, height: 18 + CGFloat(index) * 3.2)
+                    .fill(lit ? theme.accent : theme.rule)
+                    .frame(width: 8, height: barHeight(index))
             }
         }
         .animation(.easeOut(duration: 0.08), value: level)
@@ -989,29 +1212,47 @@ private struct LevelBars: View {
         .accessibilityLabel("Microphone level")
         .accessibilityValue("\(Int(level * 100)) percent")
     }
+
+    /// A gentle arch so the row reads as a voice shape, tallest in the middle.
+    private func barHeight(_ index: Int) -> CGFloat {
+        let middle = Double(count - 1) / 2
+        let distance = abs(Double(index) - middle) / middle
+        return 28 + CGFloat((1 - distance * distance) * 84)
+    }
 }
 
-/// The shortcut key, lit orange while held.
+/// The shortcut key with a visible edge. While held, the face lights orange and sinks.
 private struct ShortcutKeycap: View {
+    enum Size { case small, large }
+
     let label: String
     let pressed: Bool
+    var size: Size = .large
+
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let theme = WizardTheme(scheme: scheme)
+        let large = size == .large
+        let radius: CGFloat = large ? 16 : 10
+        let depth: CGFloat = large ? 6 : 4
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+
         Text(label)
-            .font(.system(size: 22, weight: .semibold, design: .rounded))
-            .foregroundStyle(pressed ? .white : .primary)
-            .frame(minWidth: 120, minHeight: 64)
-            .padding(.horizontal, 12)
+            .font(.system(size: large ? 28 : 15, weight: .semibold, design: .rounded))
+            .foregroundStyle(pressed ? Color.white : theme.ink)
+            .padding(.horizontal, large ? 28 : 14)
+            .frame(minWidth: large ? 200 : 96, minHeight: large ? 96 : 42)
+            .background(shape.fill(pressed ? theme.accent : theme.raised))
+            .overlay(shape.strokeBorder(pressed ? theme.accentEdge : theme.rule, lineWidth: 1))
+            .offset(y: pressed ? depth - 2 : 0)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(pressed ? BrandPalette.wrenOrange : Color.primary.opacity(0.06))
+                shape
+                    .fill(pressed ? theme.accentEdge : theme.keyEdge)
+                    .offset(y: depth)
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(pressed ? BrandPalette.wrenOrange : Color.primary.opacity(0.15), lineWidth: 1.5)
-            )
-            .scaleEffect(pressed ? 0.96 : 1)
-            .animation(.spring(response: 0.2, dampingFraction: 0.6), value: pressed)
+            .padding(.bottom, depth)
+            .animation(.easeOut(duration: 0.12), value: pressed)
             .accessibilityLabel("\(label) key")
             .accessibilityValue(pressed ? "Pressed" : "Not pressed")
     }
@@ -1019,34 +1260,40 @@ private struct ShortcutKeycap: View {
 
 /// Typing vs. speaking speed. Typical figures: about 40 words a minute typed, 130 spoken.
 private struct SpeedComparison: View {
-    @Environment(\.colorScheme) private var scheme
+    let theme: WizardTheme
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 22) {
-            bar(label: "Typing", value: "~40 wpm", height: 84, symbol: "keyboard", highlighted: false)
-            bar(label: "Speaking", value: "~130 wpm", height: 250, symbol: "mic.fill", highlighted: true)
+        VStack(alignment: .leading, spacing: 28) {
+            row(label: "Typing", symbol: "keyboard", value: "~40", fraction: 40.0 / 130.0, highlighted: false)
+            row(label: "Speaking", symbol: "mic", value: "~130", fraction: 1, highlighted: true)
+            Text("Words per minute, typical")
+                .font(WizardType.small)
+                .foregroundStyle(theme.ink2)
         }
     }
 
-    private func bar(label: String, value: String, height: CGFloat, symbol: String, highlighted: Bool) -> some View {
-        VStack(spacing: 10) {
-            VStack(spacing: 8) {
-                Image(systemName: symbol)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(highlighted ? .white : .secondary)
-                Spacer(minLength: 0)
+    private func row(label: String, symbol: String, value: String, fraction: CGFloat, highlighted: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Label(label, systemImage: symbol)
+                    .font(WizardType.bodyStrong)
+                    .foregroundStyle(highlighted ? theme.ink : theme.ink2)
+                Spacer()
                 Text(value)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(highlighted ? .white : .primary)
+                    .font(WizardType.display(34).monospacedDigit())
+                    .foregroundStyle(highlighted ? theme.accentText : theme.ink2)
             }
-            .padding(.vertical, 16)
-            .frame(width: 96, height: height)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(highlighted ? (scheme == .dark ? BrandPalette.wrenOrange : BrandPalette.ink) : Color.primary.opacity(0.07))
-            )
-            Text(label).font(.system(size: 12.5)).foregroundStyle(.secondary)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(theme.rule)
+                    Capsule()
+                        .fill(highlighted ? theme.accent : theme.ink3)
+                        .frame(width: geo.size.width * fraction)
+                }
+            }
+            .frame(height: 12)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label): about \(value.dropFirst()) words a minute")
     }
 }
