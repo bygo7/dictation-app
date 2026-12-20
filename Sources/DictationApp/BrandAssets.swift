@@ -46,8 +46,6 @@ extension PromptPreset {
         switch self {
         case .clean:
             return "Clean"
-        case .bilingualEnKr:
-            return "EN·KR"
         case .coding:
             return "Code"
         }
@@ -57,8 +55,6 @@ extension PromptPreset {
         switch self {
         case .clean:
             return "sparkles"
-        case .bilingualEnKr:
-            return "globe"
         case .coding:
             return "chevron.left.forwardslash.chevron.right"
         }
@@ -68,8 +64,6 @@ extension PromptPreset {
         switch self {
         case .clean:
             return BrandPalette.indigo
-        case .bilingualEnKr:
-            return BrandPalette.violet
         case .coding:
             return BrandPalette.cyan
         }
@@ -79,8 +73,6 @@ extension PromptPreset {
         switch self {
         case .clean:
             return "um let's ship it tomorrow no actually Friday"
-        case .bilingualEnKr:
-            return "그거 피알 머지하고 디플로이 해줘"
         case .coding:
             return "run swift build dash c release on main"
         }
@@ -90,8 +82,6 @@ extension PromptPreset {
         switch self {
         case .clean:
             return "Let's ship it Friday."
-        case .bilingualEnKr:
-            return "그거 PR merge하고 deploy 해줘."
         case .coding:
             return "Run `swift build -c release` on `main`."
         }

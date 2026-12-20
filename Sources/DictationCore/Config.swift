@@ -81,17 +81,21 @@ public enum HotkeyOption: String, Codable, CaseIterable, Identifiable, Sendable 
 
 public enum PromptPreset: String, Codable, CaseIterable, Identifiable, Sendable {
     case clean
-    case bilingualEnKr
     case coding
 
     public var id: String { rawValue }
+
+    /// Saved configs from earlier versions may name a mode that no longer exists, such as
+    /// "bilingualEnKr". Fall back to Clean instead of failing to load the whole config.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = PromptPreset(rawValue: raw) ?? .clean
+    }
 
     public var displayName: String {
         switch self {
         case .clean:
             return "Clean"
-        case .bilingualEnKr:
-            return "Bilingual EN-KR"
         case .coding:
             return "Coding"
         }
@@ -101,8 +105,6 @@ public enum PromptPreset: String, Codable, CaseIterable, Identifiable, Sendable 
         switch self {
         case .clean:
             return "General dictation: fixes punctuation, removes fillers, and resolves self-corrections."
-        case .bilingualEnKr:
-            return "Korean + English code-switching: keeps English tech and product terms natural inside Korean sentences."
         case .coding:
             return "Optimized for Claude Code / Cursor: preserves identifiers, file paths, CLI flags, and camelCase/snake_case."
         }

@@ -237,7 +237,7 @@ struct DictationCoreTests {
     @Test("PromptPreset defaults, persistence, and PromptBuilder preset prompts")
     func promptPresetsAndBuilder() throws {
         #expect(AppConfig().promptPreset == .clean)
-        #expect(PromptPreset.allCases == [.clean, .bilingualEnKr, .coding])
+        #expect(PromptPreset.allCases == [.clean, .coding])
 
         // Legacy config without promptPreset decodes to .clean
         let legacyDecoded = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
@@ -252,13 +252,13 @@ struct DictationCoreTests {
 
         // Preset-specific prompts when customPrompt is empty
         let clean = PromptBuilder.buildCleanupSystemPrompt(preset: .clean, customPrompt: "", vocabulary: [])
-        let bilingual = PromptBuilder.buildCleanupSystemPrompt(preset: .bilingualEnKr, customPrompt: "", vocabulary: [])
         let coding = PromptBuilder.buildCleanupSystemPrompt(preset: .coding, customPrompt: "", vocabulary: ["SwiftPM"])
 
         #expect(clean == PromptBuilder.cleanSystemPrompt)
-        #expect(bilingual == PromptBuilder.bilingualEnKrSystemPrompt)
-        #expect(bilingual.contains("Korean"))
-        #expect(bilingual.contains("English"))
+
+        // A config saved by an older version that named the removed Bilingual mode still loads, as Clean.
+        let oldMode = try JSONDecoder().decode(AppConfig.self, from: Data(#"{"promptPreset":"bilingualEnKr"}"#.utf8))
+        #expect(oldMode.promptPreset == .clean)
         #expect(coding.hasPrefix(PromptBuilder.codingSystemPrompt))
         #expect(coding.contains("camelCase"))
         #expect(coding.contains("snake_case"))
@@ -527,13 +527,10 @@ final class DictationCoreXCTests: XCTestCase {
 
     func testPromptPresetsAndVerifyAPIKey() async throws {
         XCTAssertEqual(AppConfig().promptPreset, .clean)
-        XCTAssertEqual(PromptPreset.allCases, [.clean, .bilingualEnKr, .coding])
+        XCTAssertEqual(PromptPreset.allCases, [.clean, .coding])
 
         let legacyDecoded = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
         XCTAssertEqual(legacyDecoded.promptPreset, .clean)
-
-        let bilingual = PromptBuilder.buildCleanupSystemPrompt(preset: .bilingualEnKr, customPrompt: "", vocabulary: [])
-        XCTAssertEqual(bilingual, PromptBuilder.bilingualEnKrSystemPrompt)
 
         let coding = PromptBuilder.buildCleanupSystemPrompt(preset: .coding, customPrompt: "", vocabulary: ["SwiftPM"])
         XCTAssertTrue(coding.hasPrefix(PromptBuilder.codingSystemPrompt))

@@ -13,18 +13,6 @@ public enum PromptBuilder {
     - Return ONLY the cleaned text.
     """
 
-    public static let bilingualEnKrSystemPrompt = """
-    You are a precision bilingual Korean-English dictation editor. Clean up the user's raw speech-to-text transcript while preserving their exact meaning, tone, and natural code-switching.
-
-    Rules:
-    - Keep English technical, engineering, and product terms (e.g., PR, deploy, API, Groq, SwiftPM, Cursor, Claude Code, webhook, latency) in natural English inside Korean sentences rather than awkwardly transliterating them into Hangul.
-    - Fix Korean spacing, punctuation, capitalization, and obvious speech-recognition typos in both languages.
-    - Remove spoken filler words and hesitations in both Korean and English (e.g. "음", "어", "그", "이제", "막", "um", "uh", "you know").
-    - Resolve spoken self-corrections naturally while preserving the user's intended language mix.
-    - Do not translate the whole sentence into one language, summarize, add commentary, wrap in quotes, or answer the prompt.
-    - Return ONLY the cleaned text.
-    """
-
     public static let codingSystemPrompt = """
     You are a precision dictation editor optimized for software engineering prompts (e.g. Claude Code, Cursor, terminal commands, and code reviews). Clean up the user's raw speech-to-text transcript while preserving exact technical intent.
 
@@ -42,8 +30,6 @@ public enum PromptBuilder {
         switch preset {
         case .clean:
             return cleanSystemPrompt
-        case .bilingualEnKr:
-            return bilingualEnKrSystemPrompt
         case .coding:
             return codingSystemPrompt
         }

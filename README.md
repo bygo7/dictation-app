@@ -23,9 +23,8 @@ Native Swift menu-bar AI dictation with **zero third-party dependencies** and **
   - **Double-Tap Hands-Free:** Double-tap **Caps Lock ⇪** (two quick taps within 0.4s) to lock recording hands-free without holding any key. Tap the hotkey again or click **Stop** on the floating pill to transcribe & paste, or press **Esc** / click **✕** to cancel without pasting.
   - Supports Caps Lock (with automatic lock-state reset), Right Option ⌥, Fn / Globe 🌐, Left Option, Right Command, and Right Control.
 - **60-Second Onboarding Wizard:** Guided first-launch setup — get a free Groq key, verify it with one click, grant the 3 macOS permissions with live status checks, and test dictation immediately.
-- **3 Built-in Prompt Mode Presets:** Switch anytime from the menu bar or Settings:
+- **2 Built-in Prompt Mode Presets:** Switch anytime from the menu bar or Settings:
   - **Clean** — Everyday dictation: fixes punctuation, strips filler words (`um`, `uh`), and resolves self-corrections.
-  - **Bilingual EN-KR** — Natural Korean + English code-switching that keeps English tech/product terms intact inside Korean sentences.
   - **Coding** — Built for talking to Claude Code, Cursor, and terminals: preserves `camelCase`, `snake_case`, file paths, and CLI flags (`--universal`, `-rf`).
 - **Automatic 429 & Cleanup Fallback Chain:** If `whisper-large-v3-turbo` hits a rate limit, automatically retries with `whisper-large-v3`. If the primary cleanup model (`qwen/qwen3.8-27b`) fails, falls back to `openai/gpt-oss-20b`, then raw transcript — dictation never drops your words.
 - **Clipboard-Safe Paste:** Saves your clipboard, pastes cleaned text via `Cmd+V`, and restores your original clipboard ~150ms later.
