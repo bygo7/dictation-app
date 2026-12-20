@@ -150,6 +150,8 @@ public final class DictationCoordinator: ObservableObject {
     public func setPromptPreset(_ preset: PromptPreset) {
         var updated = config
         updated.promptPreset = preset
+        // A custom prompt overrides every preset, so picking a preset means leaving it.
+        updated.customPrompt = ""
         if let err = saveConfig(updated) {
             presentError(err)
         }
