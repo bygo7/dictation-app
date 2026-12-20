@@ -46,6 +46,10 @@ extension PromptPreset {
         switch self {
         case .clean:
             return "Clean"
+        case .message:
+            return "Chat"
+        case .email:
+            return "Mail"
         case .coding:
             return "Code"
         }
@@ -55,6 +59,10 @@ extension PromptPreset {
         switch self {
         case .clean:
             return "sparkles"
+        case .message:
+            return "bubble.left.fill"
+        case .email:
+            return "envelope.fill"
         case .coding:
             return "chevron.left.forwardslash.chevron.right"
         }
@@ -64,6 +72,10 @@ extension PromptPreset {
         switch self {
         case .clean:
             return BrandPalette.indigo
+        case .message:
+            return BrandPalette.emerald
+        case .email:
+            return BrandPalette.amber
         case .coding:
             return BrandPalette.cyan
         }
@@ -73,6 +85,10 @@ extension PromptPreset {
         switch self {
         case .clean:
             return "um let's ship it tomorrow no actually Friday"
+        case .message:
+            return "um yeah that works for me i'll be there at like five"
+        case .email:
+            return "hi sam um can we move the deadline to friday thanks"
         case .coding:
             return "run swift build dash c release on main"
         }
@@ -82,6 +98,10 @@ extension PromptPreset {
         switch self {
         case .clean:
             return "Let's ship it Friday."
+        case .message:
+            return "Yeah that works for me, I'll be there around 5"
+        case .email:
+            return "Hi Sam, can we move the deadline to Friday? Thanks."
         case .coding:
             return "Run `swift build -c release` on `main`."
         }

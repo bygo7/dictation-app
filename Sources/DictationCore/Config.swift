@@ -2,85 +2,149 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
-public enum HotkeyOption: String, Codable, CaseIterable, Identifiable, Sendable {
-    case capsLock
-    case rightOption
-    case fnGlobe
-    case leftOption
-    case rightCommand
-    case rightControl
+/// The key that starts dictation. Any single key works: a modifier (Caps Lock, Fn, either Option,
+/// Command, Control or Shift) or a regular key such as F5. Settings and setup capture the key
+/// by listening for a press, so there is no fixed list to choose from.
+public struct HotkeyOption: Hashable, Codable, Identifiable, Sendable {
+    public let keyCode: CGKeyCode
 
-    public var id: String { rawValue }
+    public init(keyCode: CGKeyCode) {
+        self.keyCode = keyCode
+    }
 
-    public var displayName: String {
-        switch self {
-        case .capsLock:
-            return "Caps Lock (⇪)"
-        case .rightOption:
-            return "Right Option (⌥)"
-        case .fnGlobe:
-            return "Fn / Globe (🌐)"
-        case .leftOption:
-            return "Left Option (⌥)"
-        case .rightCommand:
-            return "Right Command (⌘)"
-        case .rightControl:
-            return "Right Control (⌃)"
+    public static let capsLock = HotkeyOption(keyCode: 57)
+    public static let rightOption = HotkeyOption(keyCode: 61)
+    public static let fnGlobe = HotkeyOption(keyCode: 63)
+    public static let leftOption = HotkeyOption(keyCode: 58)
+    public static let rightCommand = HotkeyOption(keyCode: 54)
+    public static let rightControl = HotkeyOption(keyCode: 62)
+
+    /// The keys that older versions offered in a menu.
+    public static let allCases: [HotkeyOption] = [.capsLock, .rightOption, .fnGlobe, .leftOption, .rightCommand, .rightControl]
+
+    public var id: CGKeyCode { keyCode }
+
+    // MARK: Saving
+
+    private static let legacyNames: [String: CGKeyCode] = [
+        "capsLock": 57, "rightOption": 61, "fnGlobe": 63,
+        "leftOption": 58, "rightCommand": 54, "rightControl": 62
+    ]
+
+    /// Older versions saved a name such as "capsLock". New keys save as "key96".
+    public var rawValue: String {
+        if let legacy = Self.legacyNames.first(where: { $0.value == keyCode })?.key { return legacy }
+        return "key\(keyCode)"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        if let code = Self.legacyNames[raw] {
+            self.init(keyCode: code)
+        } else if raw.hasPrefix("key"), let code = CGKeyCode(raw.dropFirst(3)) {
+            self.init(keyCode: code)
+        } else {
+            self = .capsLock
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    // MARK: Kind of key
+
+    /// Modifier keys report presses through "flags changed" events instead of key events.
+    public var modifierFlag: CGEventFlags {
+        switch keyCode {
+        case 57: return .maskAlphaShift
+        case 56, 60: return .maskShift
+        case 58, 61: return .maskAlternate
+        case 59, 62: return .maskControl
+        case 54, 55: return .maskCommand
+        case 63: return .maskSecondaryFn
+        default: return []
+        }
+    }
+
+    public var isModifier: Bool { !modifierFlag.isEmpty }
+
+    /// Keys that write a character or move the cursor. Wren swallows its hotkey so it does not
+    /// type, which makes these a poor choice. Modifiers and function keys are safe.
+    public var isTypingKey: Bool {
+        !isModifier && !Self.functionKeyCodes.contains(keyCode)
+    }
+
+    private static let functionKeyCodes: Set<CGKeyCode> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
+
+    public var isShift: Bool { keyCode == 56 || keyCode == 60 }
+
+    // MARK: Names
+
+    private static let keyNames: [CGKeyCode: String] = [
+        0: "A", 1: "S", 2: "D", 3: "F", 4: "H", 5: "G", 6: "Z", 7: "X", 8: "C", 9: "V", 11: "B", 12: "Q",
+        13: "W", 14: "E", 15: "R", 16: "Y", 17: "T", 18: "1", 19: "2", 20: "3", 21: "4", 22: "6", 23: "5",
+        24: "=", 25: "9", 26: "7", 27: "-", 28: "8", 29: "0", 30: "]", 31: "O", 32: "U", 33: "[", 34: "I",
+        35: "P", 36: "Return", 37: "L", 38: "J", 39: "'", 40: "K", 41: ";", 42: "\\", 43: ",", 44: "/",
+        45: "N", 46: "M", 47: ".", 48: "Tab", 49: "Space", 50: "`", 51: "Delete", 53: "Esc",
+        122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9",
+        109: "F10", 103: "F11", 111: "F12", 105: "F13", 107: "F14", 113: "F15", 106: "F16", 64: "F17",
+        79: "F18", 80: "F19", 90: "F20",
+        123: "←", 124: "→", 125: "↓", 126: "↑", 117: "Forward Delete", 115: "Home", 119: "End",
+        116: "Page Up", 121: "Page Down", 114: "Help"
+    ]
+
+    /// The glyph on the keycap.
+    public var symbol: String {
+        switch keyCode {
+        case 57: return "⇪"
+        case 56, 60: return "⇧"
+        case 58, 61: return "⌥"
+        case 59, 62: return "⌃"
+        case 54, 55: return "⌘"
+        case 63: return "🌐"
+        default: return Self.keyNames[keyCode] ?? "Key \(keyCode)"
         }
     }
 
     public var shortName: String {
-        switch self {
-        case .capsLock:
-            return "Caps Lock ⇪"
-        case .rightOption:
-            return "Right ⌥"
-        case .fnGlobe:
-            return "Fn / 🌐"
-        case .leftOption:
-            return "Left ⌥"
-        case .rightCommand:
-            return "Right ⌘"
-        case .rightControl:
-            return "Right ⌃"
+        switch keyCode {
+        case 57: return "Caps Lock ⇪"
+        case 63: return "Fn / 🌐"
+        case 54: return "Right ⌘"
+        case 55: return "Left ⌘"
+        case 56: return "Left ⇧"
+        case 60: return "Right ⇧"
+        case 58: return "Left ⌥"
+        case 61: return "Right ⌥"
+        case 59: return "Left ⌃"
+        case 62: return "Right ⌃"
+        default: return Self.keyNames[keyCode] ?? "Key \(keyCode)"
         }
     }
 
-    public var keyCode: CGKeyCode {
-        switch self {
-        case .capsLock:
-            return CGKeyCode(kVK_CapsLock)
-        case .rightOption:
-            return CGKeyCode(kVK_RightOption)
-        case .fnGlobe:
-            return CGKeyCode(kVK_Function)
-        case .leftOption:
-            return CGKeyCode(kVK_Option)
-        case .rightCommand:
-            return CGKeyCode(kVK_RightCommand)
-        case .rightControl:
-            return CGKeyCode(kVK_RightControl)
-        }
-    }
-
-    public var modifierFlag: CGEventFlags {
-        switch self {
-        case .capsLock:
-            return .maskAlphaShift
-        case .rightOption, .leftOption:
-            return .maskAlternate
-        case .fnGlobe:
-            return .maskSecondaryFn
-        case .rightCommand:
-            return .maskCommand
-        case .rightControl:
-            return .maskControl
+    public var displayName: String {
+        switch keyCode {
+        case 57: return "Caps Lock (⇪)"
+        case 63: return "Fn / Globe (🌐)"
+        case 54: return "Right Command (⌘)"
+        case 55: return "Left Command (⌘)"
+        case 56: return "Left Shift (⇧)"
+        case 60: return "Right Shift (⇧)"
+        case 58: return "Left Option (⌥)"
+        case 61: return "Right Option (⌥)"
+        case 59: return "Left Control (⌃)"
+        case 62: return "Right Control (⌃)"
+        default: return shortName
         }
     }
 }
 
 public enum PromptPreset: String, Codable, CaseIterable, Identifiable, Sendable {
     case clean
+    case message
+    case email
     case coding
 
     public var id: String { rawValue }
@@ -96,6 +160,10 @@ public enum PromptPreset: String, Codable, CaseIterable, Identifiable, Sendable 
         switch self {
         case .clean:
             return "Clean"
+        case .message:
+            return "Message"
+        case .email:
+            return "Email"
         case .coding:
             return "Coding"
         }
@@ -105,6 +173,10 @@ public enum PromptPreset: String, Codable, CaseIterable, Identifiable, Sendable 
         switch self {
         case .clean:
             return "General dictation: fixes punctuation, removes fillers, and resolves self-corrections."
+        case .message:
+            return "Chat and texts: short, casual, and conversational."
+        case .email:
+            return "Email: full sentences and a professional tone."
         case .coding:
             return "Optimized for Claude Code / Cursor: preserves identifiers, file paths, CLI flags, and camelCase/snake_case."
         }

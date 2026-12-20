@@ -238,6 +238,7 @@ public final class HotkeyListener: @unchecked Sendable {
 
         let mask = CGEventMask(1 << CGEventType.flagsChanged.rawValue)
             | CGEventMask(1 << CGEventType.keyDown.rawValue)
+            | CGEventMask(1 << CGEventType.keyUp.rawValue)
         let userInfo = Unmanaged.passUnretained(self).toOpaque()
 
         let tap: CFMachPort
@@ -445,9 +446,20 @@ public final class HotkeyListener: @unchecked Sendable {
             return false
         }
 
-        if type == .keyDown {
+        if type == .keyDown || type == .keyUp {
             let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
-            return processKeyDown(keyCode: keyCode)
+            lock.lock()
+            let target = hotkey
+            lock.unlock()
+            // A regular key (such as F5) as the hotkey: press and release arrive as key events.
+            if !target.isModifier && keyCode == target.keyCode {
+                // Holding a key repeats keyDown. Swallow the repeats without restarting the gesture.
+                if type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+                    return true
+                }
+                return processHotkeyKey(isDown: type == .keyDown)
+            }
+            return type == .keyDown ? processKeyDown(keyCode: keyCode) : false
         }
 
         guard type == .flagsChanged else { return false }
@@ -469,6 +481,42 @@ public final class HotkeyListener: @unchecked Sendable {
             return true
         }
         return false
+    }
+
+    /// Press and release of a regular-key hotkey. Always swallows the key so it does not type.
+    @discardableResult
+    internal func processHotkeyKey(
+        isDown: Bool,
+        timestamp: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> Bool {
+        lock.lock()
+        guard !hotkey.isModifier else {
+            lock.unlock()
+            return false
+        }
+        var triggerDown = false
+        var triggerUp = false
+        var gestureAction: HotkeyGestureAction?
+        if isDown && !isHotkeyPressed {
+            isHotkeyPressed = true
+            triggerDown = true
+            gestureAction = gestureMachine.handleKeyDown(at: timestamp)
+        } else if !isDown && isHotkeyPressed {
+            isHotkeyPressed = false
+            triggerUp = true
+            gestureAction = gestureMachine.handleKeyUp(at: timestamp)
+        }
+        lock.unlock()
+
+        if triggerDown {
+            onKeyDown?()
+        } else if triggerUp {
+            onKeyUp?()
+        }
+        if let gestureAction {
+            onGestureAction?(gestureAction)
+        }
+        return true
     }
 
     internal func processHIDCapsLock(

@@ -459,12 +459,11 @@ struct OnboardingView: View {
             }
         case .shortcut:
             fieldLabel("Shortcut") {
-                Picker("Shortcut", selection: hotkeySelection) {
-                    ForEach(HotkeyOption.allCases) { option in
-                        Text(option.displayName).tag(option)
-                    }
-                }
-                .labelsHidden()
+                HotkeyRecorder(
+                    hotkey: coordinator.config.hotkey,
+                    onChange: { hotkeySelection.wrappedValue = $0 },
+                    onRecordingChange: { coordinator.isDictationSuspended = $0 || step == .shortcut }
+                )
             }
         case .practice:
             practiceInstructions

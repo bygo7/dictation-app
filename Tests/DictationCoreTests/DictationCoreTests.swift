@@ -237,7 +237,7 @@ struct DictationCoreTests {
     @Test("PromptPreset defaults, persistence, and PromptBuilder preset prompts")
     func promptPresetsAndBuilder() throws {
         #expect(AppConfig().promptPreset == .clean)
-        #expect(PromptPreset.allCases == [.clean, .coding])
+        #expect(PromptPreset.allCases == [.clean, .message, .email, .coding])
 
         // Legacy config without promptPreset decodes to .clean
         let legacyDecoded = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
@@ -527,7 +527,7 @@ final class DictationCoreXCTests: XCTestCase {
 
     func testPromptPresetsAndVerifyAPIKey() async throws {
         XCTAssertEqual(AppConfig().promptPreset, .clean)
-        XCTAssertEqual(PromptPreset.allCases, [.clean, .coding])
+        XCTAssertEqual(PromptPreset.allCases, [.clean, .message, .email, .coding])
 
         let legacyDecoded = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
         XCTAssertEqual(legacyDecoded.promptPreset, .clean)

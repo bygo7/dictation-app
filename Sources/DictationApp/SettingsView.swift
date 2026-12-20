@@ -28,7 +28,7 @@ struct SettingsView: View {
     @State private var showAPIKey = false
     @State private var saveMessage: String?
     @State private var saveIsError = false
-    @State private var customSelected = false
+    @State private var showCustomPrompt = false
     @State private var showLogin = false
     @Environment(\.colorScheme) private var colorScheme
 
@@ -331,7 +331,7 @@ struct SettingsView: View {
     // MARK: Modes & Dictionary
 
     private var promptTab: some View {
-        let usingCustom = customSelected || !draft.customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let usingCustom = !draft.customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: 16) {
             SectionCard(title: "Mode", subtitle: "Choose how Wren polishes what you say.") {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -345,30 +345,31 @@ struct SettingsView: View {
                             after: preset.exampleAfter,
                             isSelected: !usingCustom && draft.promptPreset == preset
                         ) {
-                            customSelected = false
                             draft.promptPreset = preset
                             draft.customPrompt = ""
                         }
                     }
-                    ModeCard(
-                        title: "Custom",
-                        systemImage: "slider.horizontal.3",
-                        accent: BrandPalette.coral,
-                        badge: "Your prompt",
-                        before: "any speech",
-                        after: "shaped by your own system prompt",
-                        isSelected: usingCustom
-                    ) {
-                        customSelected = true
+                }
+                if usingCustom {
+                    HStack(spacing: 8) {
+                        Image(systemName: "info.circle.fill").foregroundStyle(theme.warning)
+                        Text("Your custom prompt is on, so it replaces these modes.")
+                            .font(.system(size: 12))
+                        Spacer()
+                        Button("Use a mode instead") {
+                            draft.customPrompt = ""
+                            showCustomPrompt = false
+                        }
+                        .controlSize(.small)
                     }
                 }
             }
 
-            if usingCustom {
-                SectionCard(
-                    title: "Custom Cleanup Prompt",
-                    subtitle: "Non-empty text overrides the preset. Clear it to return to a preset."
-                ) {
+            DisclosureGroup(isExpanded: $showCustomPrompt) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Write your own cleanup instructions. Any text here overrides the modes above. Clear it to go back.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                     TextEditor(text: $draft.customPrompt)
                         .font(.system(size: 12, design: .monospaced))
                         .scrollContentBackground(.hidden)
@@ -376,16 +377,14 @@ struct SettingsView: View {
                         .frame(height: 130)
                         .background(theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.rule, lineWidth: 1))
-                    HStack {
-                        Spacer()
-                        Button("Use Preset Default") {
-                            draft.customPrompt = ""
-                            customSelected = false
-                        }
-                        .controlSize(.small)
-                    }
                 }
+                .padding(.top, 8)
+            } label: {
+                Text("Custom prompt (advanced)").font(.system(size: 13, weight: .semibold))
             }
+            .padding(16)
+            .cardSurface()
+            .onAppear { showCustomPrompt = usingCustom }
 
             SectionCard(
                 title: "Custom Dictionary",
@@ -408,7 +407,8 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 GestureCard(
-                    keycap: draft.hotkey.shortName,
+                    keycap: coordinator.config.hotkey.shortName,
+                    symbol: coordinator.config.hotkey.symbol,
                     gesture: "Hold",
                     title: "Push-to-Talk",
                     detail: "Hold to record, release to paste.",
@@ -416,7 +416,8 @@ struct SettingsView: View {
                     taps: 1
                 )
                 GestureCard(
-                    keycap: draft.hotkey.shortName,
+                    keycap: coordinator.config.hotkey.shortName,
+                    symbol: coordinator.config.hotkey.symbol,
                     gesture: "2× Tap",
                     title: "Hands-Free Lock",
                     detail: draft.enableDoubleTapHandsFree
@@ -429,17 +430,21 @@ struct SettingsView: View {
             }
 
             SectionCard(title: "Hotkey") {
-                Picker("Hotkey", selection: $draft.hotkey) {
-                    ForEach(HotkeyOption.allCases) { option in
-                        Text(option.displayName).tag(option)
-                    }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
+                HotkeyRecorder(
+                    hotkey: coordinator.config.hotkey,
+                    onChange: { newKey in
+                        // Applies right away. The Save button is for the other settings.
+                        var updated = coordinator.config
+                        updated.hotkey = newKey
+                        _ = coordinator.saveConfig(updated)
+                        draft.hotkey = newKey
+                    },
+                    onRecordingChange: { coordinator.isDictationSuspended = $0 }
+                )
 
                 Toggle("Double-tap hotkey for Hands-Free mode", isOn: $draft.enableDoubleTapHandsFree)
 
-                if draft.hotkey == .capsLock {
+                if coordinator.config.hotkey == .capsLock {
                     Text("Caps Lock state is cleared after release. Works best when System Settings → Keyboard → Modifier Keys keeps Caps Lock set to Caps Lock.")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
@@ -648,6 +653,7 @@ private struct ModeCard: View {
 
 private struct GestureCard: View {
     let keycap: String
+    let symbol: String
     let gesture: String
     let title: String
     let detail: String
@@ -659,7 +665,7 @@ private struct GestureCard: View {
         VStack(spacing: 12) {
             HStack(spacing: 6) {
                 ForEach(0..<taps, id: \.self) { _ in
-                    KeycapView(label: "⇪", accent: accent, pressed: pulse)
+                    KeycapView(label: symbol, accent: accent, pressed: pulse)
                 }
             }
             .frame(height: 56)
