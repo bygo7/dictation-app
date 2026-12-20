@@ -96,8 +96,11 @@ cat > "${CONTENTS_DIR}/Info.plist" <<'PLIST'
 PLIST
 
 if command -v codesign >/dev/null 2>&1; then
+  # An ad-hoc signature normally ties macOS privacy grants (Input Monitoring, Accessibility)
+  # to this exact build, so every rebuild silently loses them. Pinning the designated
+  # requirement to the bundle ID keeps the grants working across rebuilds.
   echo "Applying ad-hoc code signature..."
-  codesign --force --deep --sign - "${APP_BUNDLE}"
+  codesign --force --deep --sign - -r='designated => identifier "com.bygo7.wren"' "${APP_BUNDLE}"
 fi
 
 echo "Built: ${APP_BUNDLE}"
