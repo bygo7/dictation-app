@@ -4,25 +4,24 @@
 
 # Wren
 
-> Formerly **CapsFlow**. Version 1.1.0 renamed the app; your settings move over by themselves.
+> Formerly **CapsFlow**. Version 1.1.0 renamed the app; your settings move over by themselves. Version 1.2.0 adds the Home window and dictation history.
 
 **Hold Caps Lock. Talk. Wren types.** The $0/mo open-source Wispr Flow alternative for macOS.
 
 Native Swift menu-bar AI dictation with **zero third-party dependencies** and **0 MB local model RAM**, built as a Universal binary for both **Apple Silicon** and **Intel Macs** (macOS 14+). **Hold Caps Lock ⇪** for quick dictation or **double-tap Caps Lock ⇪** for Hands-Free mode — your voice is transcribed with Groq Whisper, cleaned up with an LLM, and pasted straight into your cursor without clobbering your clipboard.
 
-<!-- Demo GIF Slot: drop your recorded demo at docs/demo.gif -->
-![Wren Demo](docs/demo.gif)
-
 ---
 
 ## Why Wren?
 
+- **Fast on any Mac, including Intel:** Transcription runs on Groq, not on your Mac. In one test on a 2018 Intel Core i3 Mac, Groq returned a 10-second clip in about 0.4 s. Whisper large-v3-turbo running locally on the same Mac took about 40 s. That was one machine and clean synthetic speech, so treat it as a rough guide. Apple Silicon Macs run local models much faster, so the gap there is smaller.
+- **Home and History:** A native window shows how many words you dictated, time saved, your day streak, and a searchable history. History stays on your Mac in `~/.config/wren/history.json`.
 - **$0/mo BYOK (Bring Your Own Key):** Connects directly to [Groq](https://console.groq.com/keys) (generous free tier). No subscriptions, no Electron bloat, 0 MB local model RAM.
 - **Hold-to-Talk & Double-Tap Hands-Free Mode:**
   - **Hold-to-Talk:** Press & hold **Caps Lock ⇪** (>0.25s) → speak → release to transcribe & paste.
   - **Double-Tap Hands-Free:** Double-tap **Caps Lock ⇪** (two quick taps within 0.4s) to lock recording hands-free without holding any key. Tap the hotkey again or click **Stop** on the floating pill to transcribe & paste, or press **Esc** / click **✕** to cancel without pasting.
   - Supports Caps Lock (with automatic lock-state reset), Right Option ⌥, Fn / Globe 🌐, Left Option, Right Command, and Right Control.
-- **60-Second Onboarding Wizard:** Guided first-launch setup — get a free Groq key, verify it with one click, grant the 3 macOS permissions with live status checks, and test dictation immediately.
+- **60-Second Onboarding Wizard:** Guided first-launch setup — get a free Groq key, verify it with one click, grant the 3 macOS permissions with live status checks (Input Monitoring has its own page, because it needs a restart), and test dictation immediately.
 - **2 Built-in Prompt Mode Presets:** Switch anytime from the menu bar or Settings:
   - **Clean** — Everyday dictation: fixes punctuation, strips filler words (`um`, `uh`), and resolves self-corrections.
   - **Coding** — Built for talking to Claude Code, Cursor, and terminals: preserves `camelCase`, `snake_case`, file paths, and CLI flags (`--universal`, `-rf`).
@@ -42,8 +41,10 @@ Native Swift menu-bar AI dictation with **zero third-party dependencies** and **
 > Because this open-source release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, macOS may show *"Wren cannot be opened"* or *"unidentified developer"* on first launch.
 >
 > **Fix (pick either):**
-> - **Terminal:** `xattr -cr /Applications/Wren.app` then open the app normally, **or**
-> - **Finder:** Right-click `Wren.app` → **Open** → **Open** (or allow it in **System Settings → Privacy & Security**).
+> - **System Settings:** Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Wren (macOS 15 and later). On macOS 14, right-click `Wren.app` → **Open** → **Open**.
+> - **Terminal:** `xattr -cr /Applications/Wren.app` then open the app normally.
+
+> **Input Monitoring:** macOS applies this permission only to apps that start afterward, so Wren asks you to restart it once. If Wren is missing from the Input Monitoring list, click **+**, choose Wren in Applications, and switch it on. The setup wizard shows these steps.
 
 ---
 
@@ -105,8 +106,8 @@ Stored locally at `~/.config/wren/config.json` (`0600` permissions), with automa
 
 ## Architecture
 
-- `Sources/DictationCore/` — Core library (`ConfigStore`, `PromptBuilder`, `WAVEncoder`, `AudioRecorder`, `HotkeyListener` + `HotkeyGestureStateMachine`, `GroqClient`, `PermissionsManager`, `ClipboardPaster`, `DictationCoordinator`).
-- `Sources/DictationApp/` — Native menu-bar app (`AppDelegate`, `OnboardingView`, `RecordingIndicatorPanel`, `SettingsView`, `SettingsWindowController`).
+- `Sources/DictationCore/` — Core library (`ConfigStore`, `PromptBuilder`, `WAVEncoder`, `AudioRecorder`, `HotkeyListener` + `HotkeyGestureStateMachine`, `GroqClient`, `PermissionsManager`, `ClipboardPaster`, `HistoryStore`, `DictationCoordinator`).
+- `Sources/DictationApp/` — Native menu-bar app (`AppDelegate`, `OnboardingView`, `HomeView`, `InputMonitoringGuide`, `AccountStore`, `RecordingIndicatorPanel`, `SettingsView`, `SettingsWindowController`).
 - `Tests/DictationCoreTests/` — Fast unit tests for WAV encoding, config/migration/presets, prompt builder, hold vs double-tap hotkey state machine, and Groq client fallbacks.
 - `scripts/` — `build_app.sh` (`.app` bundle) and `package_dmg.sh` (Universal `.dmg` + SHA256).
 
