@@ -40,7 +40,7 @@ public final class HistoryStore: ObservableObject {
     private let fileURL: URL
     private static let maxEntries = 2_000
     /// Typing speed used to estimate time saved. The average typist manages about 40 wpm.
-    private static let typingWPM = 40.0
+    private nonisolated static let typingWPM = 40.0
 
     public init(fileURL: URL? = nil) {
         self.fileURL = fileURL ?? HistoryStore.defaultFileURL()

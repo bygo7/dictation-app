@@ -62,6 +62,7 @@ enum OnboardingStep: Int, CaseIterable {
     case welcome
     case apiKey
     case permissions
+    case inputMonitoring
     case microphone
     case shortcut
     case practice
@@ -157,9 +158,12 @@ struct OnboardingView: View {
     /// because something is missing start at the first step that needs them.
     @MainActor
     private static func startingStep(for coordinator: DictationCoordinator) -> OnboardingStep {
+        // Input Monitoring needs Wren to restart, so the wizard saves where to continue.
+        if let saved = RestartHelper.takeResumeStep(), let step = OnboardingStep(rawValue: saved) { return step }
         guard coordinator.config.hasCompletedOnboarding else { return .welcome }
         if coordinator.effectiveAPIKey == nil { return .apiKey }
-        if !coordinator.permissions.allGranted { return .permissions }
+        if !coordinator.permissions.isMicrophoneGranted || !coordinator.permissions.accessibility { return .permissions }
+        if !coordinator.permissions.inputMonitoring { return .inputMonitoring }
         return .welcome
     }
 
@@ -196,7 +200,7 @@ struct OnboardingView: View {
             coordinator.refreshPermissionsAndListener()
         }
         .onReceive(refreshTimer) { _ in
-            if step == .permissions || step == .shortcut || step == .practice {
+            if step == .permissions || step == .inputMonitoring || step == .shortcut || step == .practice {
                 coordinator.refreshPermissionsAndListener()
             }
         }
@@ -339,16 +343,23 @@ struct OnboardingView: View {
     private var skipTitle: String? {
         switch step {
         case .apiKey where coordinator.effectiveAPIKey == nil: return "Skip for now"
-        case .permissions where !coordinator.permissions.allGranted: return "Continue anyway"
+        case .permissions where !corePermissionsGranted: return "Continue anyway"
+        case .inputMonitoring where !coordinator.permissions.inputMonitoring: return "Continue anyway"
         case .practice where practiceText.isEmpty: return "Skip"
         default: return nil
         }
     }
 
+    /// Microphone and Accessibility. Input Monitoring has its own page because it needs a restart.
+    private var corePermissionsGranted: Bool {
+        coordinator.permissions.isMicrophoneGranted && coordinator.permissions.accessibility
+    }
+
     private var canContinue: Bool {
         switch step {
         case .apiKey: return coordinator.effectiveAPIKey != nil || !trimmedKey.isEmpty
-        case .permissions: return coordinator.permissions.allGranted
+        case .permissions: return corePermissionsGranted
+        case .inputMonitoring: return coordinator.permissions.inputMonitoring
         case .practice: return !practiceText.isEmpty
         default: return true
         }
@@ -386,6 +397,8 @@ struct OnboardingView: View {
             return ("Connect your free Groq key", "Wren sends your voice straight to Groq for transcription. There's no Wren account and no subscription. Groq's free tier covers everyday dictation.")
         case .permissions:
             return ("Let Wren do its job", "macOS asks you to allow each of these once. This list updates by itself when you switch one on.")
+        case .inputMonitoring:
+            return ("Let Wren see your shortcut", "This one takes a few more steps than the others, and Wren has to restart before it works.")
         case .microphone:
             return ("Test your microphone", "Built-in and wired microphones work best. Bluetooth headsets are often less clear.")
         case .shortcut:
@@ -413,12 +426,23 @@ struct OnboardingView: View {
                 .font(WizardType.small)
                 .foregroundStyle(theme.ink2)
         case .permissions:
-            if coordinator.permissions.allGranted {
-                Label("All set. Wren has everything it needs.", systemImage: "checkmark.circle.fill")
+            if corePermissionsGranted {
+                Label("Both are on.", systemImage: "checkmark.circle.fill")
                     .font(WizardType.smallStrong)
                     .foregroundStyle(theme.success)
             } else {
-                Text("Switched one on and it's still unchecked? Quit Wren from the menu bar and open it again.")
+                Text("Switched one on and it's still unchecked? Give it a second. The list updates by itself.")
+                    .font(WizardType.small)
+                    .foregroundStyle(theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        case .inputMonitoring:
+            if coordinator.permissions.inputMonitoring {
+                Label("Wren can see your shortcut.", systemImage: "checkmark.circle.fill")
+                    .font(WizardType.smallStrong)
+                    .foregroundStyle(theme.success)
+            } else {
+                Text("Wren remembers where you are, so the setup picks up again after the restart.")
                     .font(WizardType.small)
                     .foregroundStyle(theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -483,6 +507,7 @@ struct OnboardingView: View {
         case .welcome: welcomeStage
         case .apiKey: apiKeyStage
         case .permissions: permissionsStage
+        case .inputMonitoring: inputMonitoringStage
         case .microphone: microphoneStage
         case .shortcut: shortcutStage
         case .practice: practiceStage
@@ -658,14 +683,6 @@ struct OnboardingView: View {
             )
             hairline
             permissionRow(
-                symbol: "keyboard",
-                title: "Let Wren notice your shortcut",
-                detail: "Input Monitoring lets Wren see when you press \(coordinator.config.hotkey.shortName) in any app.",
-                granted: coordinator.permissions.inputMonitoring,
-                action: { coordinator.requestInputMonitoringPermission() }
-            )
-            hairline
-            permissionRow(
                 symbol: "text.cursor",
                 title: "Let Wren type for you",
                 detail: "Accessibility lets Wren paste the text where your cursor is.",
@@ -703,6 +720,18 @@ struct OnboardingView: View {
         }
         .padding(.vertical, 20)
         .animation(.easeOut(duration: 0.22), value: granted)
+    }
+
+    // MARK: 3b. Input Monitoring
+
+    private var inputMonitoringStage: some View {
+        InputMonitoringGuide(
+            theme: theme,
+            granted: coordinator.permissions.inputMonitoring,
+            hotkey: coordinator.config.hotkey.shortName,
+            resumeStep: OnboardingStep.microphone.rawValue,
+            onAllow: { coordinator.requestInputMonitoringPermission() }
+        )
     }
 
     // MARK: 4. Microphone

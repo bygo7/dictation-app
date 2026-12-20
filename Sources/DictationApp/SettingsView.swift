@@ -12,7 +12,7 @@ enum SettingsTab: Hashable, CaseIterable {
     /// Home and History show information. The other tabs edit settings and use the Save bar.
     var isEditable: Bool {
         switch self {
-        case .home, .history: return false
+        case .home, .history, .permissions: return false
         default: return true
         }
     }
@@ -464,7 +464,7 @@ struct SettingsView: View {
 
     private var permissionsTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("macOS requires three permissions for global hold-to-talk dictation and auto-pasting.")
+            Text("Wren needs three permissions for hold-to-talk dictation and typing into other apps.")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
 
@@ -477,14 +477,6 @@ struct SettingsView: View {
                 onOpenSettings: { PermissionsManager.openMicrophoneSettings() }
             )
             PermissionCard(
-                title: "Input Monitoring",
-                systemImage: "keyboard",
-                detail: "Detects your global hotkey from any app.",
-                isGranted: coordinator.permissions.inputMonitoring,
-                onRequest: { coordinator.requestInputMonitoringPermission() },
-                onOpenSettings: { PermissionsManager.openInputMonitoringSettings() }
-            )
-            PermissionCard(
                 title: "Accessibility",
                 systemImage: "accessibility",
                 detail: "Pastes cleaned text into your active app via Cmd+V.",
@@ -492,6 +484,18 @@ struct SettingsView: View {
                 onRequest: { coordinator.requestAccessibilityPermission() },
                 onOpenSettings: { PermissionsManager.openAccessibilitySettings() }
             )
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Input Monitoring")
+                    .font(.system(size: 13, weight: .semibold))
+                InputMonitoringGuide(
+                    theme: theme,
+                    granted: coordinator.permissions.inputMonitoring,
+                    hotkey: coordinator.config.hotkey.shortName,
+                    onAllow: { coordinator.requestInputMonitoringPermission() }
+                )
+            }
+            .padding(.top, 6)
 
             HStack {
                 Text("After toggling a permission in System Settings, click Refresh or relaunch the app.")

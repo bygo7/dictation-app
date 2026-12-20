@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             || !coordinator.permissions.allGranted {
             onboardingController.show()
         } else {
+            RestartHelper.discardResumeStep()
             settingsController.show(tab: .home)
         }
     }
