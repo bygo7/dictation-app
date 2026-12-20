@@ -49,8 +49,8 @@ struct HomePage: View {
             }
 
             HStack(spacing: 12) {
-                StatTile(value: "\(stats.totalWords)", unit: "words", label: "Dictated")
-                StatTile(value: "\(stats.minutesSaved)", unit: "mins", label: "Time saved")
+                StatTile(value: "\(stats.totalWords)", unit: stats.totalWords == 1 ? "word" : "words", label: "Dictated")
+                StatTile(value: "\(stats.minutesSaved)", unit: stats.minutesSaved == 1 ? "min" : "mins", label: "Time saved")
                 StatTile(value: "\(stats.dayStreak)", unit: stats.dayStreak == 1 ? "day" : "days", label: "Streak")
                 StatTile(value: "\(stats.averageWPM)", unit: "wpm", label: "Average speed")
             }

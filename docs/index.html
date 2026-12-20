@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wren: free voice dictation for Mac</title>
+<meta name="description" content="Hold Caps Lock, talk, and Wren types it in any app. Free and open source for macOS.">
+<meta property="og:title" content="Wren: free voice dictation for Mac">
+<meta property="og:description" content="Hold a key. Talk. Wren types. Free and open source.">
+<meta property="og:image" content="wren-home.png">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="container nav">
+  <a class="brand" href="#top"><img src="logo.svg" alt="" width="32" height="32">Wren</a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="#how">How it works</a>
+    <a href="https://github.com/bygo7/dictation-app">GitHub</a>
+    <a class="btn btn--primary" href="#download">Download</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="container hero">
+    <div class="hero-copy">
+      <h1><span class="line">Hold a key.</span> <span class="line">Talk.</span> <span class="line">Wren types.</span></h1>
+      <p>Free voice dictation for your Mac, in any app.</p>
+      <div class="actions">
+        <a class="btn btn--primary" href="https://github.com/bygo7/dictation-app/releases/latest/download/Wren.dmg">Download for Mac</a>
+        <a class="btn" href="https://github.com/bygo7/dictation-app">View on GitHub</a>
+      </div>
+    </div>
+    <div class="window">
+      <img src="wren-home.png" width="1800" height="1279" alt="The Wren window on a Mac, showing the hold-to-dictate shortcut, a few dictation stats, and recent dictations.">
+    </div>
+  </section>
+
+  <section class="container section" id="how">
+    <div class="section-head">
+      <h2>Say it messy. Get it clean.</h2>
+    </div>
+    <ol class="steps">
+      <li>Hold Caps Lock</li>
+      <li>Say what you mean</li>
+      <li>Let go and Wren types</li>
+    </ol>
+    <div class="transform">
+      <div>
+        <span class="label">What you said</span>
+        <p class="said">um let’s ship it tomorrow, no, actually Friday</p>
+      </div>
+      <div>
+        <span class="label">What Wren types</span>
+        <p class="typed">Let’s ship it Friday.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="container section">
+    <div class="section-head">
+      <h2>Quick, even on an older Mac.</h2>
+    </div>
+    <div class="speed">
+      <div class="win">
+        <span class="figure num">0.4 s</span>
+        <span class="label">Wren, using Groq</span>
+      </div>
+      <div>
+        <span class="figure num">40 s</span>
+        <span class="label">Whisper running on the Mac</span>
+      </div>
+    </div>
+    <p class="small">One test: a 10-second clip of synthetic speech on a 2018 Intel Core i3 Mac. Apple Silicon Macs run local models faster, so expect a smaller gap there.</p>
+  </section>
+
+  <section class="container section">
+    <dl class="features">
+      <div><dt>Works in any app</dt><dd>Wren pastes at your cursor and puts your clipboard back.</dd></div>
+      <div><dt>Two modes</dt><dd>Clean fixes punctuation and filler words. Coding keeps names, paths and flags intact.</dd></div>
+      <div><dt>Hands-free</dt><dd>Double-tap the key to keep recording, then tap again to finish.</dd></div>
+      <div><dt>Private history</dt><dd>Your dictation history stays on your Mac.</dd></div>
+    </dl>
+  </section>
+
+  <section class="band" id="download">
+    <div class="container band-grid">
+      <div class="band-copy">
+        <h2>Free and open source.</h2>
+        <a class="btn btn--primary" href="https://github.com/bygo7/dictation-app/releases/latest/download/Wren.dmg">Download Wren.dmg</a>
+        <p class="small">macOS 14 or later. Apple Silicon and Intel.</p>
+      </div>
+      <ol class="install">
+        <li><span>Drag Wren into Applications and open it.</span></li>
+        <li><span>macOS asks once because Wren is not notarized. Open System Settings, Privacy and Security, and click Open Anyway.</span></li>
+        <li><span>Paste your free key from <a href="https://console.groq.com/keys">Groq</a>. The setup wizard does the rest.</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="container section">
+    <div class="section-head">
+      <h2>Questions</h2>
+    </div>
+    <div class="faq">
+      <details>
+        <summary>Is it really free?</summary>
+        <p>Yes. Wren is MIT licensed. It uses your own Groq account, and Groq’s free tier covers everyday dictation.</p>
+      </details>
+      <details>
+        <summary>Where does my voice go?</summary>
+        <p>Audio goes straight from your Mac to Groq for transcription while you hold the key. Wren has no server of its own, and your history stays on your Mac.</p>
+      </details>
+      <details>
+        <summary>Why does macOS warn me?</summary>
+        <p>Apple charges developers to notarize apps. Wren is not notarized yet, so macOS asks you to confirm the first time you open it.</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="container footer">
+  <a class="brand" href="#top"><img src="logo.svg" alt="" width="32" height="32">Wren</a>
+  <nav aria-label="Footer">
+    <a href="https://github.com/bygo7/dictation-app">GitHub</a>
+    <a href="https://github.com/bygo7/dictation-app/issues">Report an issue</a>
+    <a href="https://github.com/bygo7/dictation-app/blob/main/LICENSE">MIT license</a>
+  </nav>
+</footer>
+
+</body>
+</html>

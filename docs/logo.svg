@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512" fill="none">
+  <title>Wren</title>
+  <rect x="2" y="2" width="96" height="96" rx="22" fill="#1E1A17"/>
+  <path d="M22 36 L35 66 L50 44 L65 66 L78 36" stroke="#FF7A45" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

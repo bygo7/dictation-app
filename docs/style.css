@@ -1,0 +1,107 @@
+/* Hallmark · shape: One-column download page, split hero with the real app window · genre: modern-minimal · theme: custom · job: try · idea: "Free voice dictation for any Mac app, one download away." · vibe: "warm paper, plain serif, quiet orange"
+ * paper: oklch(98% 0.007 85) · accent: oklch(72% 0.17 45) · display: Source Serif 4 · body: Instrument Sans · hero: headline and two actions on the left, the app's own Home window on the right · nav: wordmark left, GitHub and Download right · footer: one quiet row, wordmark and three links · imagery: the product · signature: a messy sentence becomes the clean one Wren types
+ * axes: warm/serif/orange · posture: restrained · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P3 H4 E4 S4 R4 V3 · weakest: P, the page makes no argument beyond free and fast, so the speed section states the one measured claim plainly instead of adding adjectives */
+@import url("./tokens.css");
+@import url("./base.css");
+
+
+body { font-size: var(--text-lead); line-height: 1.5; }
+h1, h2, h3 { font-weight: 500; letter-spacing: var(--tracking-display); line-height: 1.05; }
+h1 { font-size: var(--text-display); }
+h1 .line { display: block; }
+h2 { font-size: var(--text-section); }
+h3 { font-size: var(--text-title); line-height: 1.2; }
+.muted { color: var(--color-ink-2); }
+.small { font-size: var(--text-sm); color: var(--color-muted); }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 52px; padding: 0 var(--space-lg); border-radius: var(--radius-pill); font: 500 var(--text-md) var(--font-body); text-decoration: none; border: 1px solid var(--color-ink); color: var(--color-ink); background: transparent; transition: transform var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out); }
+.btn:hover { background: var(--color-paper-2); }
+.btn:active { transform: translateY(1px); }
+.btn--primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
+.btn--primary:hover { background: color-mix(in oklab, var(--color-accent) 88%, var(--color-ink)); }
+.btn--on-ink { border-color: var(--color-paper); color: var(--color-paper); }
+.btn--on-ink:hover { background: color-mix(in oklab, var(--color-paper) 12%, transparent); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+
+/* Nav */
+.nav { display: flex; align-items: center; justify-content: space-between; padding-block: var(--space-lg); }
+.brand { display: inline-flex; align-items: center; gap: var(--space-sm); font-family: var(--font-display); font-size: var(--text-xl); font-weight: 500; text-decoration: none; }
+.brand img { width: 32px; height: 32px; }
+.nav-links { display: flex; align-items: center; gap: var(--space-lg); font-size: var(--text-md); }
+.nav-links a:not(.btn) { text-decoration: none; color: var(--color-ink-2); }
+.nav-links a:not(.btn):hover { color: var(--color-ink); text-decoration: underline; }
+.nav .btn { height: 44px; padding: 0 var(--space-md); }
+
+/* Hero */
+.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-xl); align-items: center; padding-block: var(--space-xl) var(--space-2xl); }
+.hero-copy { display: grid; gap: var(--space-lg); justify-items: start; }
+.hero-copy p { color: var(--color-ink-2); max-width: 30ch; }
+.window { border-radius: 14px; box-shadow: var(--shadow-card); }
+.window img { border-radius: 14px; width: 100%; }
+
+/* Sections */
+.section { padding-block: var(--section-gap-s); }
+.section-head { display: grid; gap: var(--space-sm); margin-bottom: var(--space-xl); max-width: 22ch; }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-columns); margin-bottom: var(--space-xl); padding: 0; list-style: none; counter-reset: step; }
+.steps li { border-top: 1px solid var(--color-ink); padding-top: var(--space-md); font-family: var(--font-display); font-size: var(--text-xl); line-height: 1.2; counter-increment: step; }
+.steps li::before { content: counter(step); display: block; margin-bottom: var(--space-xs); font: 500 var(--text-sm) var(--font-body); color: var(--color-muted); }
+
+/* The signature: messy in, clean out */
+.transform { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-raised); overflow: hidden; }
+.transform > div { padding: var(--space-xl); display: grid; gap: var(--space-sm); align-content: start; }
+.transform > div + div { border-left: 1px solid var(--color-rule); background: var(--color-paper-2); }
+.transform .label { font-size: var(--text-sm); color: var(--color-muted); }
+.transform .said { font-family: var(--font-display); font-size: var(--text-2xl); line-height: 1.2; color: var(--color-ink-2); }
+.transform .typed { font-family: var(--font-display); font-size: var(--text-2xl); line-height: 1.2; }
+
+/* Speed */
+.speed { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap-columns); margin-bottom: var(--space-lg); }
+.speed > div { border-top: 1px solid var(--color-ink); padding-top: var(--space-md); display: grid; gap: var(--space-xs); }
+.speed .figure { font-variant-numeric: tabular-nums; font-family: var(--font-display); font-size: var(--text-display); line-height: 1; letter-spacing: var(--tracking-display); }
+.speed .win .figure { color: var(--color-accent-deep); }
+.speed .label { font-size: var(--text-md); color: var(--color-ink-2); }
+
+/* Features */
+.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2xl); margin: 0; }
+.features div { border-top: 1px solid var(--color-rule); padding-block: var(--space-lg); display: grid; gap: var(--space-2xs); }
+.features dt { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 500; }
+.features dd { margin: 0; color: var(--color-ink-2); font-size: var(--text-md); max-width: 36ch; }
+
+/* Download band */
+.band { background: var(--color-ink); color: var(--color-paper); padding-block: var(--section-gap-s); }
+.band-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--space-2xl); align-items: start; }
+.band-copy { display: grid; gap: var(--space-lg); justify-items: start; }
+.band .small { color: color-mix(in oklab, var(--color-paper) 62%, var(--color-ink)); }
+.install { display: grid; gap: var(--space-lg); margin: 0; padding: 0; list-style: none; counter-reset: i; }
+.install li { counter-increment: i; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: var(--space-sm); font-size: var(--text-md); line-height: 1.5; }
+.install li::before { content: counter(i); font: 500 var(--text-md) var(--font-display); width: 28px; height: 28px; border: 1px solid color-mix(in oklab, var(--color-paper) 40%, var(--color-ink)); border-radius: var(--radius-pill); display: grid; place-items: center; }
+.install a { color: var(--color-accent); }
+
+/* FAQ */
+.faq { max-width: 760px; }
+.faq details { border-top: 1px solid var(--color-rule); padding-block: var(--space-md); }
+.faq details:last-child { border-bottom: 1px solid var(--color-rule); }
+.faq summary { cursor: pointer; font-family: var(--font-display); font-size: var(--text-xl); list-style: none; display: flex; justify-content: space-between; gap: var(--space-md); }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; font-family: var(--font-body); color: var(--color-muted); }
+.faq details[open] summary::after { content: "\2212"; }
+.faq details p { margin-top: var(--space-sm); color: var(--color-ink-2); font-size: var(--text-md); }
+
+/* Footer */
+.footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-md); padding-block: var(--space-xl); font-size: var(--text-md); color: var(--color-ink-2); }
+.footer nav { display: flex; gap: var(--space-lg); }
+.footer a { text-decoration: none; }
+.footer a:hover { text-decoration: underline; }
+
+@media (max-width: 60rem) {
+  .hero, .band-grid { grid-template-columns: minmax(0, 1fr); }
+  .hero { gap: var(--space-xl); }
+  .features { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 40rem) {
+  .steps, .speed, .transform { grid-template-columns: minmax(0, 1fr); }
+  .transform > div + div { border-left: 0; border-top: 1px solid var(--color-rule); }
+  .nav-links a:not(.btn) { display: none; }
+}
