@@ -22,6 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsController = SettingsWindowController(coordinator: coordinator)
         onboardingController = OnboardingWindowController(coordinator: coordinator)
         voiceNudge = VoiceNudgeScheduler(coordinator: coordinator)
+        onboardingController.onFinished = { [weak self] in
+            // Wait one turn of the run loop so the wizard window finishes closing first.
+            DispatchQueue.main.async { self?.settingsController.show(tab: .home) }
+        }
 
         setupStatusItem()
         bindCoordinator()
@@ -34,7 +38,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             || coordinator.effectiveAPIKey == nil
             || !coordinator.permissions.allGranted {
             onboardingController.show()
+        } else {
+            settingsController.show(tab: .home)
         }
+    }
+
+    /// Opening Wren again from Finder or Spotlight while it runs in the menu bar brings Home back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { settingsController.show(tab: .home) }
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -115,26 +127,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         coordinator.refreshPermissionsAndListener()
         menu.removeAllItems()
 
-        // Status Header
+        let permissionsMissing = !coordinator.permissions.allGranted
+        let keyMissing = coordinator.effectiveAPIKey == nil
+
+        // Status header
         let statusTitle: String
         let statusSymbol: String
         switch coordinator.state {
         case .idle:
-            if !coordinator.permissions.allGranted {
-                statusTitle = "Permissions Needed (\(coordinator.permissions.missingSummary.joined(separator: ", ")))"
+            if permissionsMissing {
+                statusTitle = "Needs permission: \(coordinator.permissions.missingSummary.joined(separator: ", "))"
                 statusSymbol = "exclamationmark.shield"
-            } else if coordinator.effectiveAPIKey == nil {
-                statusTitle = "API Key Needed — Open Setup Wizard"
+            } else if keyMissing {
+                statusTitle = "Add your Groq API key to start"
                 statusSymbol = "key"
             } else {
                 let gestureHint = coordinator.config.enableDoubleTapHandsFree
-                    ? "Hold or 2× Tap \(coordinator.config.hotkey.shortName)"
-                    : "Hold \(coordinator.config.hotkey.shortName)"
-                statusTitle = "Ready · \(gestureHint)"
+                    ? "hold or double-tap \(coordinator.config.hotkey.shortName)"
+                    : "hold \(coordinator.config.hotkey.shortName)"
+                statusTitle = "Ready, \(gestureHint)"
                 statusSymbol = "waveform"
             }
         case .recording(let handsFree):
-            statusTitle = handsFree ? "Hands-Free Recording…" : "Listening…"
+            statusTitle = handsFree ? "Recording hands-free" : "Listening"
             statusSymbol = handsFree ? "lock.fill" : "waveform.circle.fill"
         case .processing(let stage):
             statusTitle = stage
@@ -143,60 +158,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusTitle = "Error: \(truncate(message, maxLength: 42))"
             statusSymbol = "exclamationmark.triangle"
         }
-
-        let statusItemRow = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
-        statusItemRow.isEnabled = false
-        statusItemRow.image = NSImage(systemSymbolName: statusSymbol, accessibilityDescription: nil)
-        menu.addItem(statusItemRow)
+        let header = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        header.image = NSImage(systemSymbolName: statusSymbol, accessibilityDescription: nil)
+        menu.addItem(header)
 
         if let lastError = coordinator.lastError, case .idle = coordinator.state {
-            let errorItem = NSMenuItem(title: "Last Error: \(truncate(lastError, maxLength: 44))", action: nil, keyEquivalent: "")
+            let errorItem = NSMenuItem(title: "Last error: \(truncate(lastError, maxLength: 44))", action: nil, keyEquivalent: "")
             errorItem.isEnabled = false
             menu.addItem(errorItem)
         }
 
+        menu.addItem(.separator())
+
+        // Open and copy
+        addItem(to: menu, title: "Open Wren", symbol: "macwindow", key: "o", action: #selector(openHome))
         if !coordinator.lastTranscript.isEmpty {
-            menu.addItem(.separator())
-            let copyItem = NSMenuItem(
-                title: "Copy Last: \"\(truncate(coordinator.lastTranscript, maxLength: 34))\"",
+            addItem(
+                to: menu,
+                title: "Copy last dictation",
+                symbol: "doc.on.doc",
+                key: "c",
                 action: #selector(copyLastTranscript),
-                keyEquivalent: ""
+                toolTip: coordinator.lastTranscript
             )
-            copyItem.target = self
-            copyItem.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
-            menu.addItem(copyItem)
         }
 
         menu.addItem(.separator())
 
-        // Dictation Mode Submenu
-        let modeItem = NSMenuItem(
-            title: "Mode · \(coordinator.config.promptPreset.displayName)",
-            action: nil,
-            keyEquivalent: ""
-        )
-        modeItem.image = NSImage(systemSymbolName: coordinator.config.promptPreset.iconName, accessibilityDescription: nil)
-        let modeSubmenu = NSMenu()
+        // Mode, one tap away
+        menu.addItem(NSMenuItem.sectionHeader(title: "Mode"))
+        let usingCustom = !coordinator.config.customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         for preset in PromptPreset.allCases {
-            let presetItem = NSMenuItem(
-                title: preset.displayName,
-                action: #selector(selectPromptPreset(_:)),
-                keyEquivalent: ""
-            )
+            let presetItem = NSMenuItem(title: preset.displayName, action: #selector(selectPromptPreset(_:)), keyEquivalent: "")
             presetItem.target = self
             presetItem.representedObject = preset.rawValue
-            presetItem.state = coordinator.config.promptPreset == preset ? .on : .off
+            presetItem.state = (!usingCustom && coordinator.config.promptPreset == preset) ? .on : .off
             presetItem.image = NSImage(systemSymbolName: preset.iconName, accessibilityDescription: nil)
-            modeSubmenu.addItem(presetItem)
+            menu.addItem(presetItem)
         }
-        modeItem.submenu = modeSubmenu
-        menu.addItem(modeItem)
+        if usingCustom {
+            let custom = NSMenuItem(title: "Custom prompt", action: nil, keyEquivalent: "")
+            custom.state = .on
+            custom.isEnabled = false
+            custom.image = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: nil)
+            menu.addItem(custom)
+        }
 
-        let cleanupItem = NSMenuItem(
-            title: "LLM Cleanup",
-            action: #selector(toggleCleanup),
-            keyEquivalent: ""
-        )
+        let cleanupItem = NSMenuItem(title: "Clean up with AI", action: #selector(toggleCleanup), keyEquivalent: "")
         cleanupItem.target = self
         cleanupItem.state = coordinator.config.enableLLMCleanup ? .on : .off
         cleanupItem.image = NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: nil)
@@ -204,48 +213,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        let setupWizardItem = NSMenuItem(
-            title: "Setup Wizard…",
-            action: #selector(openOnboarding),
-            keyEquivalent: ""
-        )
-        setupWizardItem.target = self
-        setupWizardItem.image = NSImage(systemSymbolName: "sparkles.rectangle.stack", accessibilityDescription: nil)
-        menu.addItem(setupWizardItem)
-
-        let permissionsTitle = coordinator.permissions.allGranted
-            ? "Permissions · All Granted"
-            : "Permissions · Action Needed"
-        let permissionsItem = NSMenuItem(
-            title: permissionsTitle,
-            action: #selector(openPermissions),
-            keyEquivalent: ""
-        )
-        permissionsItem.target = self
-        permissionsItem.image = NSImage(
-            systemSymbolName: coordinator.permissions.allGranted ? "checkmark.shield" : "exclamationmark.shield",
-            accessibilityDescription: nil
-        )
-        menu.addItem(permissionsItem)
-
-        let settingsItem = NSMenuItem(
-            title: "Settings…",
-            action: #selector(openSettings),
-            keyEquivalent: ","
-        )
-        settingsItem.target = self
-        settingsItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
-        menu.addItem(settingsItem)
+        // Only show fix-it rows when something needs fixing.
+        if permissionsMissing {
+            addItem(to: menu, title: "Grant permissions…", symbol: "exclamationmark.shield", action: #selector(openPermissions))
+        }
+        if permissionsMissing || keyMissing {
+            addItem(to: menu, title: "Setup wizard…", symbol: "sparkles.rectangle.stack", action: #selector(openOnboarding))
+        }
+        addItem(to: menu, title: "Settings…", symbol: "gearshape", key: ",", action: #selector(openSettings))
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(
-            title: "Quit Wren",
-            action: #selector(quitApp),
-            keyEquivalent: "q"
-        )
+        let quitItem = NSMenuItem(title: "Quit Wren", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
+    }
+
+    private func addItem(
+        to menu: NSMenu,
+        title: String,
+        symbol: String,
+        key: String = "",
+        action: Selector,
+        toolTip: String? = nil
+    ) {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        if let toolTip { item.toolTip = String(toolTip.prefix(300)) }
+        menu.addItem(item)
     }
 
     @objc private func copyLastTranscript() {
@@ -266,6 +262,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openOnboarding() {
         onboardingController.show()
+    }
+
+    @objc private func openHome() {
+        settingsController.show(tab: .home)
     }
 
     @objc private func openPermissions() {

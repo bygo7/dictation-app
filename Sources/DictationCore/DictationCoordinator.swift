@@ -27,6 +27,8 @@ public final class DictationCoordinator: ObservableObject {
     @Published public private(set) var lastTranscript: String = ""
     @Published public private(set) var lastError: String?
     @Published public var config: AppConfig
+    /// Finished dictations, newest first. Home and History read from this.
+    public let history = HistoryStore()
     /// True while the user holds the hotkey. Drives the onboarding shortcut test.
     @Published public private(set) var isHotkeyPressed: Bool = false
     /// Live level from the onboarding mic test, 0...1.
@@ -148,6 +150,8 @@ public final class DictationCoordinator: ObservableObject {
     public func setPromptPreset(_ preset: PromptPreset) {
         var updated = config
         updated.promptPreset = preset
+        // A custom prompt overrides every preset, so picking a preset means leaving it.
+        updated.customPrompt = ""
         if let err = saveConfig(updated) {
             presentError(err)
         }
@@ -292,12 +296,12 @@ public final class DictationCoordinator: ObservableObject {
         case .tooShort:
             state = .idle
             return
-        case .audio(let wavData, _):
-            processAudio(wavData: wavData)
+        case .audio(let wavData, let duration):
+            processAudio(wavData: wavData, audioSeconds: duration)
         }
     }
 
-    private func processAudio(wavData: Data) {
+    private func processAudio(wavData: Data, audioSeconds: Double) {
         guard let apiKey = effectiveAPIKey else {
             presentError(GroqError.missingAPIKey.localizedDescription)
             return
@@ -353,6 +357,11 @@ public final class DictationCoordinator: ObservableObject {
                     restoreDelayMs: currentConfig.pasteRestoreDelayMs
                 )
                 self.lastDictationAt = Date()
+                self.history.record(
+                    text: finalText,
+                    audioSeconds: audioSeconds,
+                    mode: currentConfig.customPrompt.isEmpty ? currentConfig.promptPreset.rawValue : "custom"
+                )
                 self.state = .idle
             } catch {
                 if !Task.isCancelled {

@@ -11,6 +11,9 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         self.coordinator = coordinator
     }
 
+    /// Called after the person finishes setup, so the app can open Home.
+    var onFinished: (() -> Void)?
+
     func show() {
         coordinator.refreshPermissionsAndListener()
 
@@ -23,6 +26,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         let hostingController = NSHostingController(
             rootView: OnboardingView(coordinator: coordinator) { [weak self] in
                 self?.close()
+                self?.onFinished?()
             }
         )
 
@@ -85,7 +89,7 @@ private enum KeyTestStatus: Equatable {
 // selection and live states). Two weights (regular and semibold). Serif display for
 // headlines, the system sans for everything else.
 
-private struct WizardTheme {
+struct WizardTheme {
     let scheme: ColorScheme
     private var dark: Bool { scheme == .dark }
 
@@ -107,7 +111,7 @@ private struct WizardTheme {
     var danger: Color { dark ? Color(wizardHex: 0xF07B6E) : Color(wizardHex: 0xB3261E) }
 }
 
-private extension Color {
+extension Color {
     init(wizardHex hex: UInt32) {
         self.init(
             red: Double((hex >> 16) & 0xFF) / 255,
