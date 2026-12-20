@@ -2,15 +2,26 @@ import DictationCore
 import SwiftUI
 
 enum SettingsTab: Hashable, CaseIterable {
-    case general
+    case home
+    case history
     case prompt
     case hotkey
+    case general
     case permissions
+
+    /// Home and History show information. The other tabs edit settings and use the Save bar.
+    var isEditable: Bool {
+        switch self {
+        case .home, .history: return false
+        default: return true
+        }
+    }
 }
 
 struct SettingsView: View {
     @ObservedObject var coordinator: DictationCoordinator
     @ObservedObject var navigation: SettingsNavigationState
+    @ObservedObject var account: AccountStore
 
     @State private var draft: AppConfig
     @State private var vocabularyText: String
@@ -18,11 +29,15 @@ struct SettingsView: View {
     @State private var saveMessage: String?
     @State private var saveIsError = false
     @State private var customSelected = false
+    @State private var showLogin = false
     @Environment(\.colorScheme) private var colorScheme
 
-    init(coordinator: DictationCoordinator, navigation: SettingsNavigationState) {
+    private var theme: WizardTheme { WizardTheme(scheme: colorScheme) }
+
+    init(coordinator: DictationCoordinator, navigation: SettingsNavigationState, account: AccountStore) {
         self.coordinator = coordinator
         self.navigation = navigation
+        self.account = account
         let current = coordinator.config
         self._draft = State(initialValue: current)
         self._vocabularyText = State(initialValue: PromptBuilder.formatVocabulary(current.customVocabulary))
@@ -31,31 +46,46 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-            Divider().opacity(0.5)
+            Rectangle().fill(theme.rule).frame(width: 1)
             VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(title(for: navigation.selectedTab))
-                            .font(.system(size: 22, weight: .bold))
-                            .padding(.bottom, 2)
-                        switch navigation.selectedTab {
-                        case .general: generalTab
-                        case .prompt: promptTab
-                        case .hotkey: hotkeyTab
-                        case .permissions: permissionsTab
+                if showLoginPage {
+                    LoginPage(account: account) { showLogin = false }
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if navigation.selectedTab != .home {
+                                Text(title(for: navigation.selectedTab))
+                                    .font(.system(size: 26, weight: .semibold, design: .serif))
+                                    .padding(.bottom, 2)
+                            }
+                            switch navigation.selectedTab {
+                            case .home:
+                                HomePage(coordinator: coordinator, history: coordinator.history) { tab in
+                                    withAnimation(.easeOut(duration: 0.15)) { navigation.selectedTab = tab }
+                                }
+                            case .history: HistoryPage(coordinator: coordinator, history: coordinator.history)
+                            case .general: generalTab
+                            case .prompt: promptTab
+                            case .hotkey: hotkeyTab
+                            case .permissions: permissionsTab
+                            }
                         }
+                        .padding(.horizontal, 32)
+                        .padding(.top, 34)
+                        .padding(.bottom, 24)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 20)
-                    .padding(.bottom, 16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if navigation.selectedTab.isEditable {
+                        Rectangle().fill(theme.rule).frame(height: 1)
+                        footer
+                    }
                 }
-                Divider().opacity(0.5)
-                footer
             }
         }
-        .frame(width: 780, height: 600)
-        .background(colorScheme == .dark ? BrandPalette.obsidianSurface : Color(nsColor: .windowBackgroundColor))
+        .frame(width: 940, height: 640)
+        .background(theme.paper)
+        .foregroundStyle(theme.ink)
+        .tint(theme.accent)
         .onAppear {
             syncFromCoordinator()
             coordinator.refreshPermissionsAndListener()
@@ -66,19 +96,29 @@ struct SettingsView: View {
         }
     }
 
+    /// The login page shows by itself the first time the window opens, until the person signs in
+    /// or chooses to continue without an account. After that it only shows when asked for.
+    private var showLoginPage: Bool {
+        showLogin || !account.hasSeenLogin
+    }
+
     // MARK: Chrome
 
     private func title(for tab: SettingsTab) -> String {
         switch tab {
+        case .home: return "Home"
+        case .history: return "History"
         case .general: return "General"
         case .prompt: return "Modes & Dictionary"
-        case .hotkey: return "Hotkey & Hands-Free"
+        case .hotkey: return "Hotkey"
         case .permissions: return "Permissions"
         }
     }
 
     private func icon(for tab: SettingsTab) -> String {
         switch tab {
+        case .home: return "house.fill"
+        case .history: return "clock.fill"
         case .general: return "gearshape.fill"
         case .prompt: return "text.quote"
         case .hotkey: return "keyboard.fill"
@@ -87,32 +127,83 @@ struct SettingsView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
-                WrenBrandMark(size: 34)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Wren").font(.system(size: 14, weight: .bold))
-                    Text("Settings").font(.system(size: 11)).foregroundStyle(.secondary)
-                }
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 9) {
+                WrenBrandMark(size: 26)
+                Text("Wren").font(.system(size: 17, weight: .semibold, design: .serif))
             }
             .padding(.horizontal, 10)
-            .padding(.top, 34)
-            .padding(.bottom, 16)
+            .padding(.top, 38)
+            .padding(.bottom, 18)
 
-            ForEach(SettingsTab.allCases, id: \.self) { tab in
-                SidebarRow(
-                    title: title(for: tab),
-                    systemImage: icon(for: tab),
-                    isSelected: navigation.selectedTab == tab
-                ) {
-                    withAnimation(.easeOut(duration: 0.15)) { navigation.selectedTab = tab }
-                }
-            }
+            navRow(.home)
+            navRow(.history)
+            sidebarHeading("Dictation")
+            navRow(.prompt)
+            navRow(.hotkey)
+            sidebarHeading("App")
+            navRow(.general)
+            navRow(.permissions)
+
             Spacer()
+            profileRow
         }
-        .padding(.horizontal, 10)
-        .frame(width: 200)
-        .background(colorScheme == .dark ? Color.white.opacity(0.025) : Color.black.opacity(0.03))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 14)
+        .frame(width: 214)
+        .background(theme.well)
+    }
+
+    private func sidebarHeading(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 10.5, weight: .semibold))
+            .tracking(0.6)
+            .foregroundStyle(theme.ink3)
+            .padding(.horizontal, 10)
+            .padding(.top, 16)
+            .padding(.bottom, 4)
+    }
+
+    private func navRow(_ tab: SettingsTab) -> some View {
+        SidebarRow(
+            title: title(for: tab),
+            systemImage: icon(for: tab),
+            isSelected: navigation.selectedTab == tab && !showLoginPage
+        ) {
+            withAnimation(.easeOut(duration: 0.15)) {
+                showLogin = false
+                navigation.selectedTab = tab
+            }
+        }
+    }
+
+    private var profileRow: some View {
+        Button { showLogin = true } label: {
+            HStack(spacing: 10) {
+                if let profile = account.account {
+                    AvatarView(account: profile, size: 32)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(profile.name).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+                        Text(profile.email).font(.system(size: 11)).foregroundStyle(theme.ink3).lineLimit(1)
+                    }
+                } else {
+                    Image(systemName: "person.crop.circle")
+                        .font(.system(size: 26, weight: .light))
+                        .foregroundStyle(theme.ink3)
+                        .frame(width: 32, height: 32)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Sign in").font(.system(size: 12.5, weight: .semibold))
+                        Text("Optional").font(.system(size: 11)).foregroundStyle(theme.ink3)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(8)
+            .background(theme.raised, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(theme.rule, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var footer: some View {
@@ -133,9 +224,9 @@ struct SettingsView: View {
             Button("Save") { saveSettings() }
                 .keyboardShortcut("s", modifiers: [.command])
                 .buttonStyle(.borderedProminent)
-                .tint(BrandPalette.indigo)
+                .tint(theme.accent)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 32)
         .padding(.vertical, 12)
     }
 
@@ -283,7 +374,8 @@ struct SettingsView: View {
                         .scrollContentBackground(.hidden)
                         .padding(6)
                         .frame(height: 130)
-                        .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .background(theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.rule, lineWidth: 1))
                     HStack {
                         Spacer()
                         Button("Use Preset Default") {
@@ -304,7 +396,8 @@ struct SettingsView: View {
                     .scrollContentBackground(.hidden)
                     .padding(6)
                     .frame(height: 100)
-                    .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.rule, lineWidth: 1))
             }
         }
     }
@@ -319,7 +412,7 @@ struct SettingsView: View {
                     gesture: "Hold",
                     title: "Push-to-Talk",
                     detail: "Hold to record, release to paste.",
-                    accent: BrandPalette.indigo,
+                    accent: BrandPalette.wrenOrange,
                     taps: 1
                 )
                 GestureCard(
@@ -449,23 +542,30 @@ private struct SidebarRow: View {
     let isSelected: Bool
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let theme = WizardTheme(scheme: scheme)
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: 9) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(isSelected ? BrandPalette.indigo : .secondary)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(isSelected ? theme.accentText : theme.ink3)
                     .frame(width: 18)
                 Text(title)
-                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? theme.ink : theme.ink2)
                 Spacer()
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isSelected ? BrandPalette.indigo.opacity(0.16) : (hovering ? Color.primary.opacity(0.06) : .clear))
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isSelected ? theme.raised : (hovering ? theme.raised.opacity(0.55) : .clear))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(isSelected ? theme.rule : .clear, lineWidth: 1)
             )
             .contentShape(Rectangle())
         }
@@ -486,8 +586,10 @@ private struct ModeCard: View {
     let isSelected: Bool
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let theme = WizardTheme(scheme: scheme)
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -518,15 +620,15 @@ private struct ModeCard: View {
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(theme.well, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             }
             .padding(12)
-            .cardSurface(cornerRadius: 12, highlight: isSelected ? accent.opacity(0.85) : (hovering ? accent.opacity(0.35) : nil))
+            .cardSurface(cornerRadius: 12, highlight: isSelected ? theme.accent : (hovering ? theme.accent.opacity(0.4) : nil))
             .overlay(alignment: .topTrailing) {
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(accent)
-                        .background(Circle().fill(.background))
+                        .foregroundStyle(theme.accent)
+                        .background(Circle().fill(theme.paper))
                         .offset(x: 5, y: -5)
                         .transition(.scale.combined(with: .opacity))
                 }

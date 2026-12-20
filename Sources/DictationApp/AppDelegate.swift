@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsController = SettingsWindowController(coordinator: coordinator)
         onboardingController = OnboardingWindowController(coordinator: coordinator)
         voiceNudge = VoiceNudgeScheduler(coordinator: coordinator)
+        onboardingController.onFinished = { [weak self] in self?.settingsController.show(tab: .home) }
 
         setupStatusItem()
         bindCoordinator()
@@ -204,6 +205,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
 
+        let homeItem = NSMenuItem(
+            title: "Open Wren",
+            action: #selector(openHome),
+            keyEquivalent: ""
+        )
+        homeItem.target = self
+        homeItem.image = NSImage(systemSymbolName: "house", accessibilityDescription: nil)
+        menu.addItem(homeItem)
+
         let setupWizardItem = NSMenuItem(
             title: "Setup Wizard…",
             action: #selector(openOnboarding),
@@ -266,6 +276,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openOnboarding() {
         onboardingController.show()
+    }
+
+    @objc private func openHome() {
+        settingsController.show(tab: .home)
     }
 
     @objc private func openPermissions() {

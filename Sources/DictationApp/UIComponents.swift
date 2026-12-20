@@ -9,19 +9,16 @@ struct CardSurface: ViewModifier {
     var highlight: Color? = nil
 
     func body(content: Content) -> some View {
+        let theme = WizardTheme(scheme: colorScheme)
         content
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(colorScheme == .dark ? Color.white.opacity(0.045) : Color.white.opacity(0.85))
+                    .fill(theme.raised)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        highlight ?? (colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.08)),
-                        lineWidth: highlight == nil ? 1 : 1.5
-                    )
+                    .strokeBorder(highlight ?? theme.rule, lineWidth: highlight == nil ? 1 : 1.5)
             )
-            .shadow(color: .black.opacity(colorScheme == .dark ? 0.25 : 0.06), radius: 6, y: 2)
     }
 }
 
