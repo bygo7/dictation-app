@@ -365,36 +365,62 @@ struct SettingsView: View {
                 }
             }
 
-            DisclosureGroup(isExpanded: $showCustomPrompt) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Write your own cleanup instructions. Any text here overrides the modes above. Clear it to go back.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    TextEditor(text: $draft.customPrompt)
-                        .font(.system(size: 12, design: .monospaced))
-                        .scrollContentBackground(.hidden)
-                        .padding(6)
-                        .frame(height: 130)
-                        .background(theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.rule, lineWidth: 1))
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    withAnimation(.easeOut(duration: 0.2)) { showCustomPrompt.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .rotationEffect(.degrees(showCustomPrompt ? 90 : 0))
+                            .foregroundStyle(.secondary)
+                        Text("Custom prompt (advanced)").font(.system(size: 13, weight: .semibold))
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
                 }
-                .padding(.top, 8)
-            } label: {
-                Text("Custom prompt (advanced)").font(.system(size: 13, weight: .semibold))
+                .buttonStyle(.plain)
+
+                if showCustomPrompt {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Write your own cleanup instructions. Any text here overrides the modes above. Clear it to go back.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        TextEditor(text: $draft.customPrompt)
+                            .font(.system(size: 12, design: .monospaced))
+                            .scrollContentBackground(.hidden)
+                            .padding(6)
+                            .frame(height: 130)
+                            .background(theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.rule, lineWidth: 1))
+                    }
+                    .padding(.top, 10)
+                }
             }
             .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface()
             .onAppear { showCustomPrompt = usingCustom }
 
             SectionCard(
                 title: "Custom Dictionary",
-                subtitle: "Comma or newline separated names, frameworks, acronyms. Sent to Whisper and cleanup."
+                subtitle: "Type names, product words and acronyms that Wren often gets wrong. Put a comma or a new line between words. Wren uses your spelling."
             ) {
                 TextEditor(text: $vocabularyText)
                     .font(.system(size: 12, design: .monospaced))
                     .scrollContentBackground(.hidden)
                     .padding(6)
                     .frame(height: 100)
+                    .overlay(alignment: .topLeading) {
+                        if vocabularyText.isEmpty {
+                            Text("Example:\nKubernetes, Supabase, Dr. Okonkwo, Wren")
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(.tertiary)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 14)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .background(theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.rule, lineWidth: 1))
             }
@@ -490,17 +516,28 @@ struct SettingsView: View {
                 onOpenSettings: { PermissionsManager.openAccessibilitySettings() }
             )
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Input Monitoring")
-                    .font(.system(size: 13, weight: .semibold))
-                InputMonitoringGuide(
-                    theme: theme,
-                    granted: coordinator.permissions.inputMonitoring,
-                    hotkey: coordinator.config.hotkey.shortName,
-                    onAllow: { coordinator.requestInputMonitoringPermission() }
+            if coordinator.permissions.inputMonitoring {
+                PermissionCard(
+                    title: "Input Monitoring",
+                    systemImage: "keyboard",
+                    detail: "Lets Wren see your hotkey in any app.",
+                    isGranted: true,
+                    onRequest: {},
+                    onOpenSettings: { PermissionsManager.openInputMonitoringSettings() }
                 )
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Input Monitoring")
+                        .font(.system(size: 13, weight: .semibold))
+                    InputMonitoringGuide(
+                        theme: theme,
+                        granted: false,
+                        hotkey: coordinator.config.hotkey.shortName,
+                        onAllow: { coordinator.requestInputMonitoringPermission() }
+                    )
+                }
+                .padding(.top, 6)
             }
-            .padding(.top, 6)
 
             HStack {
                 Text("After toggling a permission in System Settings, click Refresh or relaunch the app.")
