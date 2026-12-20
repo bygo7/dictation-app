@@ -95,6 +95,27 @@ cat > "${CONTENTS_DIR}/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
+# Optional Google sign-in. The client ID and secret are read from the environment
+# (WREN_GOOGLE_CLIENT_ID, WREN_GOOGLE_CLIENT_SECRET) or from ~/.config/wren/google_oauth.json and
+# written into this build's Info.plist only, never into the repository. Without them the build
+# still works and the Sign in button stays off. Google treats a desktop app's secret as public.
+GOOGLE_ID="${WREN_GOOGLE_CLIENT_ID:-}"
+GOOGLE_SECRET="${WREN_GOOGLE_CLIENT_SECRET:-}"
+GOOGLE_FILE="${HOME}/.config/wren/google_oauth.json"
+if [[ -z "${GOOGLE_ID}" && -f "${GOOGLE_FILE}" ]]; then
+  GOOGLE_ID="$(/usr/bin/python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1])).get("clientID",""))' "${GOOGLE_FILE}")"
+  GOOGLE_SECRET="$(/usr/bin/python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1])).get("clientSecret",""))' "${GOOGLE_FILE}")"
+fi
+if [[ -n "${GOOGLE_ID}" ]]; then
+  /usr/libexec/PlistBuddy -c "Add :WrenGoogleClientID string ${GOOGLE_ID}" "${CONTENTS_DIR}/Info.plist"
+  if [[ -n "${GOOGLE_SECRET}" ]]; then
+    /usr/libexec/PlistBuddy -c "Add :WrenGoogleClientSecret string ${GOOGLE_SECRET}" "${CONTENTS_DIR}/Info.plist"
+  fi
+  echo "Google sign-in: included in this build."
+else
+  echo "Google sign-in: not included (no client ID found)."
+fi
+
 if command -v codesign >/dev/null 2>&1; then
   # An ad-hoc signature normally ties macOS privacy grants (Input Monitoring, Accessibility)
   # to this exact build, so every rebuild silently loses them. Pinning the designated

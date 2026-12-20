@@ -22,7 +22,7 @@ Native Swift menu-bar AI dictation with **zero third-party dependencies** and **
   - **Double-Tap Hands-Free:** Double-tap **Caps Lock ⇪** (two quick taps within 0.4s) to lock recording hands-free without holding any key. Tap the hotkey again or click **Stop** on the floating pill to transcribe & paste, or press **Esc** / click **✕** to cancel without pasting.
   - Supports Caps Lock (with automatic lock-state reset), Right Option ⌥, Fn / Globe 🌐, Left Option, Right Command, and Right Control.
 - **60-Second Onboarding Wizard:** Guided first-launch setup — get a free Groq key, verify it with one click, grant the 3 macOS permissions with live status checks (Input Monitoring has its own page, because it needs a restart), and test dictation immediately.
-- **2 Built-in Prompt Mode Presets:** Switch anytime from the menu bar or Settings:
+- **4 Built-in Modes (Clean, Message, Email, Coding):** Switch anytime from the menu bar or Settings:
   - **Clean** — Everyday dictation: fixes punctuation, strips filler words (`um`, `uh`), and resolves self-corrections.
   - **Coding** — Built for talking to Claude Code, Cursor, and terminals: preserves `camelCase`, `snake_case`, file paths, and CLI flags (`--universal`, `-rf`).
 - **Automatic 429 & Cleanup Fallback Chain:** If `whisper-large-v3-turbo` hits a rate limit, automatically retries with `whisper-large-v3`. If the primary cleanup model (`qwen/qwen3.8-27b`) fails, falls back to `openai/gpt-oss-20b`, then raw transcript — dictation never drops your words.
@@ -70,6 +70,10 @@ open dist/Wren.app
 ```
 
 Produces `dist/Wren.dmg` (with `/Applications` symlink) and prints its `SHA256` checksum for GitHub Releases / Homebrew Cask.
+
+### Google sign-in (optional)
+
+Sign-in is optional and never needed for dictation. To include it in your own build, create a Google Cloud OAuth client of type **Desktop app**, then either export `WREN_GOOGLE_CLIENT_ID` and `WREN_GOOGLE_CLIENT_SECRET` before running `build_app.sh`, or save `{"clientID": "...", "clientSecret": "..."}` in `~/.config/wren/google_oauth.json`. The values go into that build's `Info.plist` and are never written to the repository. Without them, the Sign in button stays off.
 
 ### Run Directly via SwiftPM (Development)
 
