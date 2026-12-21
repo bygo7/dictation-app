@@ -86,6 +86,7 @@ struct SettingsView: View {
         .background(theme.paper)
         .foregroundStyle(theme.ink)
         .tint(theme.accent)
+        .toggleStyle(WrenToggleStyle())
         .onAppear {
             syncFromCoordinator()
             coordinator.refreshPermissionsAndListener()
@@ -608,6 +609,7 @@ private struct SidebarRow: View {
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(isSelected ? theme.raised : (hovering ? theme.raised.opacity(0.55) : .clear))
+                    .shadow(color: .black.opacity(isSelected ? 0.06 : 0), radius: 4, x: 0, y: 1)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)

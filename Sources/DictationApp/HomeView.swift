@@ -15,8 +15,23 @@ struct WrenCard<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.rule, lineWidth: 1))
+            .background(theme.raised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.rule.opacity(0.8), lineWidth: 1))
+            .shadow(color: .black.opacity(scheme == .dark ? 0.28 : 0.05), radius: 10, x: 0, y: 3)
+    }
+}
+
+/// A switch row: label on the left, the switch on the right, tinted with the brand color.
+struct WrenToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.label
+            Spacer(minLength: 12)
+            Toggle("", isOn: configuration.$isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+        }
     }
 }
 
@@ -49,10 +64,10 @@ struct HomePage: View {
             }
 
             HStack(spacing: 12) {
-                StatTile(value: "\(stats.totalWords)", unit: stats.totalWords == 1 ? "word" : "words", label: "Dictated")
-                StatTile(value: "\(stats.minutesSaved)", unit: stats.minutesSaved == 1 ? "min" : "mins", label: "Time saved")
-                StatTile(value: "\(stats.dayStreak)", unit: stats.dayStreak == 1 ? "day" : "days", label: "Streak")
-                StatTile(value: "\(stats.averageWPM)", unit: "wpm", label: "Average speed")
+                StatTile(icon: "text.word.spacing", value: "\(stats.totalWords)", unit: stats.totalWords == 1 ? "word" : "words", label: "Dictated")
+                StatTile(icon: "clock.badge.checkmark", value: "\(stats.minutesSaved)", unit: stats.minutesSaved == 1 ? "min" : "mins", label: "Time saved")
+                StatTile(icon: "flame.fill", value: "\(stats.dayStreak)", unit: stats.dayStreak == 1 ? "day" : "days", label: "Streak")
+                StatTile(icon: "gauge.with.needle", value: "\(stats.averageWPM)", unit: "wpm", label: "Average speed")
             }
 
             VStack(alignment: .leading, spacing: 10) {
@@ -137,6 +152,7 @@ struct HomePage: View {
 }
 
 private struct StatTile: View {
+    let icon: String
     let value: String
     let unit: String
     let label: String
@@ -145,10 +161,17 @@ private struct StatTile: View {
     var body: some View {
         let theme = WizardTheme(scheme: scheme)
         WrenCard(padding: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(label).font(.system(size: 11.5)).foregroundStyle(theme.ink3)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: icon)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(theme.accentText)
+                        .frame(width: 24, height: 24)
+                        .background(theme.accentWash, in: Circle())
+                    Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(theme.ink2)
+                }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(value).font(.system(size: 26, weight: .semibold, design: .serif))
+                    Text(value).font(.system(size: 28, weight: .semibold, design: .serif)).monospacedDigit()
                     Text(unit).font(.system(size: 12)).foregroundStyle(theme.ink3)
                 }
             }
@@ -267,12 +290,19 @@ private struct HistoryRow: View {
     var body: some View {
         let theme = WizardTheme(scheme: scheme)
         HStack(alignment: .top, spacing: 14) {
-            Text(showsDate ? entry.date.formatted(.dateTime.month(.abbreviated).day().hour().minute()).replacingOccurrences(of: " at ", with: ", ") : entry.date.formatted(date: .omitted, time: .shortened))
-                .font(.system(size: 11.5, design: .monospaced))
-                .foregroundStyle(theme.ink3)
-                .frame(width: showsDate ? 132 : 70, alignment: .leading)
-                .lineLimit(1)
-                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 1) {
+                if showsDate {
+                    Text(entry.date.formatted(.dateTime.month(.abbreviated).day()))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(theme.ink2)
+                }
+                Text(entry.date.formatted(date: .omitted, time: .shortened))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(theme.ink3)
+            }
+            .monospacedDigit()
+            .frame(width: 64, alignment: .leading)
+            .padding(.top, 1)
             Text(entry.text)
                 .font(.system(size: 13))
                 .lineLimit(showsDate ? 2 : 6)
@@ -299,7 +329,7 @@ private struct HistoryRow: View {
             .opacity(hovering ? 1 : 0)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, 13)
         .background(hovering ? theme.well.opacity(0.6) : .clear)
         .onHover { hovering = $0 }
     }
