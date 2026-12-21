@@ -160,7 +160,11 @@ struct OnboardingView: View {
     private static func startingStep(for coordinator: DictationCoordinator) -> OnboardingStep {
         // Input Monitoring needs Wren to restart, so the wizard saves where to continue.
         if let saved = RestartHelper.takeResumeStep(), let step = OnboardingStep(rawValue: saved) { return step }
-        guard coordinator.config.hasCompletedOnboarding else { return .welcome }
+        guard coordinator.config.hasCompletedOnboarding else {
+            // Setup was never finished. Continue from the page the person left.
+            if let last = RestartHelper.savedProgress(), let step = OnboardingStep(rawValue: last) { return step }
+            return .welcome
+        }
         if coordinator.effectiveAPIKey == nil { return .apiKey }
         if !coordinator.permissions.isMicrophoneGranted || !coordinator.permissions.accessibility { return .permissions }
         if !coordinator.permissions.inputMonitoring { return .inputMonitoring }
@@ -198,6 +202,10 @@ struct OnboardingView: View {
         .onAppear {
             apiKeyInput = coordinator.config.groqAPIKey
             coordinator.refreshPermissionsAndListener()
+            if !coordinator.config.hasCompletedOnboarding { RestartHelper.saveProgress(step.rawValue) }
+        }
+        .onChange(of: step) { _, newStep in
+            if !coordinator.config.hasCompletedOnboarding { RestartHelper.saveProgress(newStep.rawValue) }
         }
         .onReceive(refreshTimer) { _ in
             if step == .permissions || step == .inputMonitoring || step == .shortcut || step == .practice {
@@ -374,6 +382,7 @@ struct OnboardingView: View {
             var updated = coordinator.config
             updated.hasCompletedOnboarding = true
             _ = coordinator.saveConfig(updated)
+            RestartHelper.discardResumeStep()
             onFinish()
         default:
             go(1)

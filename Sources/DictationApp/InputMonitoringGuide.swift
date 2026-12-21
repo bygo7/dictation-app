@@ -18,6 +18,20 @@ enum RestartHelper {
     /// Setup is not showing, so a saved step no longer applies.
     static func discardResumeStep() {
         UserDefaults.standard.removeObject(forKey: resumeKey)
+        UserDefaults.standard.removeObject(forKey: progressKey)
+    }
+
+    private static let progressKey = "wren.onboarding.lastStep"
+
+    /// Remembers the setup page on screen, so quitting and reopening Wren continues from it.
+    static func saveProgress(_ step: Int) {
+        UserDefaults.standard.set(step, forKey: progressKey)
+    }
+
+    static func savedProgress() -> Int? {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: progressKey) != nil else { return nil }
+        return defaults.integer(forKey: progressKey)
     }
 
     @MainActor
