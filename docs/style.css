@@ -107,3 +107,59 @@ h3 { font-size: var(--text-title); line-height: 1.2; }
 }
 
 .free-tag { display: inline-block; font-weight: 600; padding: 6px 14px; border-radius: var(--radius-pill); border: 1px solid var(--color-ink); margin-bottom: var(--space-sm); }
+
+/* ---- Modern pass ---- */
+:root { --section-gap-s: 88px; }
+body { background:
+  radial-gradient(60rem 30rem at 85% -5%, color-mix(in oklab, var(--color-accent) 14%, transparent), transparent 70%),
+  var(--color-paper); }
+
+/* Frosted sticky nav */
+.nav-wrap { position: sticky; top: 0; z-index: 10; backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px); background: color-mix(in oklab, var(--color-paper) 78%, transparent); border-bottom: 1px solid color-mix(in oklab, var(--color-rule) 70%, transparent); }
+.nav { padding-block: var(--space-sm); }
+
+/* Free badge */
+.free-tag { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-sm); font-weight: 600; color: var(--color-accent-deep); background: color-mix(in oklab, var(--color-accent) 14%, var(--color-paper)); border: 1px solid color-mix(in oklab, var(--color-accent) 35%, var(--color-paper)); padding: 6px 14px; margin: 0; }
+.free-tag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-accent) 25%, transparent); }
+.hero-copy p.free-tag { max-width: none; }
+
+/* Hero */
+.hero { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.window { position: relative; border: 1px solid color-mix(in oklab, var(--color-rule) 80%, transparent); transform: perspective(1600px) rotateY(-4deg) rotateX(1.5deg); transition: transform 400ms cubic-bezier(.2,.7,.2,1); }
+.window:hover { transform: none; }
+.window::before { content: ""; position: absolute; inset: 8% -6% -10% 6%; z-index: -1; border-radius: 40px; background: radial-gradient(closest-side, color-mix(in oklab, var(--color-accent) 30%, transparent), transparent); filter: blur(30px); }
+
+/* Steps as cards */
+.steps { gap: var(--space-md); }
+.steps li { border: 1px solid var(--color-rule); border-top-color: var(--color-rule); background: var(--color-raised); border-radius: var(--radius-card); padding: var(--space-lg); box-shadow: 0 1px 2px oklch(30% 0.02 60 / 0.05); }
+.steps li::before { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in oklab, var(--color-accent) 16%, var(--color-paper)); color: var(--color-accent-deep); font-weight: 600; margin-bottom: var(--space-sm); }
+.transform { box-shadow: var(--shadow-card); }
+
+/* Speed as cards */
+.speed { gap: var(--space-md); }
+.speed > div { border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-raised); padding: var(--space-lg); }
+
+/* Features as a card grid */
+.features { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); }
+.features div { border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-raised); padding: var(--space-lg); box-shadow: 0 1px 2px oklch(30% 0.02 60 / 0.05); transition: transform 200ms ease, box-shadow 200ms ease; }
+.features div:hover { transform: translateY(-3px); box-shadow: var(--shadow-card); }
+.features dd { max-width: none; }
+
+/* Download band */
+.band { border-radius: 28px; margin-inline: var(--space-md); }
+
+/* FAQ */
+.faq { max-width: 820px; display: grid; gap: var(--space-xs); }
+.faq details, .faq details:last-child { border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-raised); padding: var(--space-md) var(--space-lg); }
+.faq summary::after { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--color-paper-2); }
+
+/* Entrance */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-copy > *, .window { animation: rise 700ms cubic-bezier(.2,.7,.2,1) both; }
+  .hero-copy > :nth-child(2) { animation-delay: 80ms; } .hero-copy > :nth-child(3) { animation-delay: 160ms; } .hero-copy > :nth-child(4) { animation-delay: 240ms; }
+  .window { animation-delay: 200ms; }
+}
+@keyframes rise { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
+
+@media (max-width: 60rem) { .features { grid-template-columns: repeat(2, minmax(0, 1fr)); } .window { transform: none; } }
+@media (max-width: 40rem) { .features { grid-template-columns: minmax(0, 1fr); } .band { margin-inline: 0; border-radius: 0; } }
